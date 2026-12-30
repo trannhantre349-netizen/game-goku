@@ -1,0 +1,366 @@
+/* wall-defense.css — chế độ Thủ thành West City (toàn bộ prefix .wd-) */
+
+.wd-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 20%, #101a3d 0%, #05070f 75%);
+  z-index: 5;
+  overflow: hidden;
+}
+
+.wd-frame {
+  display: flex;
+  flex-direction: column;
+  width: min(100vw, calc(100vh * 0.5625));   /* mobile: khung dọc ~9:16 */
+  height: 100vh;
+  max-height: 100vh;
+  background: #0a0f22;
+  box-shadow: 0 0 60px rgba(60, 120, 255, 0.15);
+}
+@media (min-aspect-ratio: 9/16) {
+  .wd-frame { height: min(100vh, calc(100vw / 0.5625)); }
+}
+
+/* ---------- top bar ---------- */
+.wd-topbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(#1a2450, #0e1638);
+  border-bottom: 1px solid rgba(120, 160, 255, 0.25);
+  flex-wrap: wrap;
+}
+.wd-zone {
+  font: 900 13px sans-serif;
+  color: #7fd4ff;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.wd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  padding: 2px 9px;
+  font: 700 11px sans-serif;
+  color: #ffe9a8;
+  white-space: nowrap;
+}
+.wd-pill svg { width: 12px; height: 12px; }
+.wd-spacer { flex: 1; }
+.wd-iconbtn {
+  width: 30px; height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wd-iconbtn:active { transform: scale(0.92); }
+.wd-iconbtn.on { background: #2e7d32; border-color: #66bb6a; }
+
+/* ---------- stage ---------- */
+.wd-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #05070f;
+}
+.wd-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.wd-banner {
+  position: absolute;
+  top: 12%;
+  left: 0; right: 0;
+  text-align: center;
+  font: italic 900 30px sans-serif;
+  color: #fff;
+  text-shadow: 0 3px 0 #000, 0 0 24px rgba(127, 212, 255, 0.8);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.wd-banner.show { opacity: 1; }
+
+/* ---------- status bar ---------- */
+.wd-status {
+  padding: 6px 10px 2px;
+  background: #0d1330;
+}
+.wd-hpbar {
+  position: relative;
+  height: 20px;
+  background: #3a0d12;
+  border: 1px solid #ff5252;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+.wd-hpfill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(#ff8a80, #d32f2f);
+  transition: width 0.3s;
+}
+.wd-hpbar span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 11px sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.wd-kils {
+  font: 700 12px sans-serif;
+  color: #9be15d;
+  text-align: center;
+}
+.wd-abil {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wd-abil i, .wd-abil b { font-style: normal; font-size: 10px; color: #ffd54f; }
+.wd-abil.on { background: rgba(255, 60, 60, 0.35); border-color: #ff5252; animation: wdPulse 1s infinite; }
+.wd-abil.cd { opacity: 0.55; }
+.wd-abil.cd i, .wd-abil.cd b { color: #9aa8d0; }
+.wd-capsbtn.on { border-color: #ffd54f; color: #ffd54f; }
+.wd-caps { display: inline-flex; gap: 4px; align-items: center; }
+.wd-cap {
+  position: relative; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px;
+  background: rgba(10, 14, 28, 0.7); color: #fff; font-size: 13px; padding: 2px 7px;
+  cursor: pointer; min-width: 46px; height: 26px; line-height: 1;
+}
+.wd-cap i {
+  position: absolute; right: 3px; bottom: 0; font-style: normal;
+  font-size: 9px; font-weight: 800; color: #ffd54f;
+}
+.wd-cap.afford { border-color: #ffd54f; box-shadow: 0 0 6px rgba(255, 213, 79, 0.4); }
+.wd-cap.on { border-color: #00e5ff; color: #00e5ff; }
+.wd-cap.maxed { opacity: 0.45; cursor: default; }
+
+/* Đợt 4: Shenron / Auto / chart */
+.wd-shenron {
+  border: 2px solid #ffd54f; border-radius: 10px; background: rgba(80, 160, 60, 0.35);
+  font-size: 18px; padding: 2px 9px; cursor: pointer; line-height: 1.2;
+}
+.wd-shenron.ready { animation: wdPulse 0.9s infinite; box-shadow: 0 0 12px rgba(255, 213, 79, 0.9); }
+.wd-autotog {
+  position: absolute; top: 1px; right: 6px; font-size: 9px; font-weight: 900;
+  letter-spacing: 1px; color: rgba(255, 255, 255, 0.4); pointer-events: none;
+}
+.wd-autotog.on { color: #00e5ff; text-shadow: 0 0 6px #00e5ff; }
+.wd-bombbtn { position: relative; }
+.wd-wish {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  border: 1px solid rgba(165, 255, 176, 0.4); border-radius: 10px;
+  background: rgba(20, 60, 35, 0.5); color: #eaffea;
+  padding: 9px 12px; margin: 6px 0; cursor: pointer; text-align: left; width: 100%;
+}
+.wd-wish:hover { background: rgba(50, 120, 70, 0.6); border-color: #a5ffb0; }
+.wd-wish span { font-size: 11px; color: #b9d8bd; }
+.wd-btncol { display: flex; flex-direction: column; }
+.wd-chart { margin: 10px 0; width: 100%; }
+.wd-crow { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
+.wd-cname { width: 110px; text-align: right; color: #cfd8ff; font-weight: 700; }
+.wd-cbar { flex: 1; height: 14px; background: rgba(255, 255, 255, 0.08); border-radius: 7px; overflow: hidden; }
+.wd-cbar i { display: block; height: 100%; border-radius: 7px; }
+.wd-cpct { width: 44px; color: #ffd54f; }
+.wd-chart-empty { color: #8899bb; font-size: 12px; text-align: center; padding: 8px; }
+
+/* ---------- upgrade cards ---------- */
+.wd-cards {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  padding: 6px 8px 8px;
+  background: linear-gradient(#141b40, #0b1029);
+  border-top: 1px solid rgba(120, 160, 255, 0.2);
+}
+.wd-cardrow.wd-all { display: contents; }
+/* mobile: hàng 1 = Wall+Goku (2 thẻ), hàng 2 = Kame+ZF+Bomb (3 thẻ), nút bom full-width */
+.wd-card:nth-child(1), .wd-card:nth-child(2) { grid-column: span 3; }
+.wd-card:nth-child(n+3) { grid-column: span 2; }
+.wd-bombbtn { grid-column: span 6; }
+.wd-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 60px;
+  background: linear-gradient(#232c58, #161d42);
+  border: 1px solid rgba(130, 170, 255, 0.3);
+  border-radius: 10px;
+  padding: 6px 7px;
+  cursor: pointer;
+  color: #fff;
+  text-align: left;
+  transition: transform 0.08s, border-color 0.15s;
+}
+.wd-card:active { transform: scale(0.96); }
+.wd-card.afford { border-color: #ffd54f; box-shadow: 0 0 10px rgba(255, 213, 79, 0.25); }
+.wd-card.locked { opacity: 0.65; }
+.wd-card .wd-ct { font: 900 11px sans-serif; color: #8ab4ff; letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-card .wd-cv { font: 800 13px sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-card .wd-cs { font: 600 10px sans-serif; color: #9aa8d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-card .wd-cc {
+  align-self: flex-end;
+  margin-top: auto;
+  font: 800 11px sans-serif;
+  color: #ffd54f;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 8px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.wd-card .wd-cc.max { color: #69f0ae; }
+
+/* ---------- spirit bomb button ---------- */
+.wd-bombbtn {
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  padding: 11px 10px;
+  font: 900 15px sans-serif;
+  letter-spacing: 1px;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(#5c2d8f, #3d1d63);
+  border: 2px solid rgba(255, 155, 224, 0.4);
+  position: relative;
+  overflow: hidden;
+}
+.wd-bombbtn.ready {
+  background: linear-gradient(#00e5ff, #0091ea);
+  border-color: #80d8ff;
+  color: #03242e;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.55);
+  animation: wdPulse 1s infinite;
+}
+.wd-bombbtn.armed {
+  background: linear-gradient(#ff4081, #c51162);
+  border-color: #ffb3e6;
+}
+@keyframes wdPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+.wd-bombbtn .wd-bombcd {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 5, 15, 0.62);
+  font: 800 13px sans-serif;
+}
+.wd-bombbtn.ready .wd-bombcd { display: none; }
+
+/* ---------- overlays ---------- */
+.wd-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 6, 18, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+.wd-panel {
+  background: linear-gradient(#1c2650, #101737);
+  border: 1px solid rgba(130, 170, 255, 0.4);
+  border-radius: 16px;
+  padding: 22px 26px;
+  text-align: center;
+  color: #fff;
+  min-width: 240px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+.wd-panel h2 { margin: 0 0 6px; font-size: 20px; }
+.wd-panel p { color: #9aa8d0; font-size: 13px; margin: 4px 0; }
+.wd-panel .wd-btnrow { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+.wd-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font: 800 13px sans-serif;
+  cursor: pointer;
+  color: #fff;
+}
+.wd-btn.primary { background: linear-gradient(#ff8a65, #d84315); }
+.wd-btn.ghost { background: rgba(255, 255, 255, 0.12); }
+.wd-btn:active { transform: scale(0.95); }
+
+/* ============================================================
+   DESKTOP / LANDSCAPE — full màn hình, dock 1 hàng ngang.
+   !! PHẢI nằm cuối file: các rule mobile phía trên có cùng
+   specificity, rule sau trong source order mới thắng. !!
+   ============================================================ */
+@media (min-width: 900px), ((min-aspect-ratio: 1/1) and (min-width: 700px)) {
+  .wd-frame { width: 100vw; height: 100vh; box-shadow: none; }
+  .wd-topbar { height: 40px; padding: 4px 12px; flex-wrap: nowrap; }
+  .wd-topbar .wd-pill { font-size: 10px; padding: 2px 8px; }
+  .wd-topbar .wd-iconbtn { width: 28px; height: 28px; font-size: 13px; }
+  .wd-zone { font-size: 12px; }
+  .wd-stage { flex: 1 1 auto; min-height: 0; }
+
+  /* dòng 1: HP + Ki/s mảnh sát canvas */
+  .wd-status { display: flex; align-items: center; gap: 14px; padding: 5px 14px; }
+  .wd-hpbar { flex: 1; height: 22px; margin-bottom: 0; }
+  .wd-hpbar span { font-size: 12px; }
+  .wd-kils { font-size: 13px; white-space: nowrap; }
+
+  /* dòng 2: 5 thẻ + nút bom — đúng 1 hàng ngang, grid 5 cột + 190px */
+  .wd-cards {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 190px;
+    gap: 6px;
+    padding: 6px 10px 8px;
+    align-items: stretch;
+  }
+  .wd-cardrow.wd-all { display: contents; }
+  .wd-card {
+    grid-column: auto !important;
+    min-height: 0;
+    padding: 5px 8px;
+    gap: 1px;
+  }
+  .wd-card .wd-ct { font-size: 10px; }
+  .wd-card .wd-cv { font-size: 12px; }
+  .wd-card .wd-cs { font-size: 9px; }
+  .wd-card .wd-cc { font-size: 10px; padding: 1px 6px; }
+  .wd-bombbtn {
+    grid-column: auto !important;
+    width: auto;
+    min-height: 0;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+}

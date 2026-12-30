@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Goku Chibi: Đại Chiến Ngọc Rồng</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/wall-defense.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="bar hp-bar"><div id="hpFill" class="fill"></div><span id="hpText" class="bar-text">100/100</span></div>
+        <div class="bar ki-bar"><div id="kiFill" class="fill"></div><span id="kiText" class="bar-text">Ki</span></div>
+      </div>
+      <div class="hud-right">
+        <div id="stageLabel">ẢI 1</div>
+        <div id="scoreLabel">ĐIỂM: 0</div>
+        <button id="btnStagePick" class="icon-btn" title="Chọn ải" style="width:44px;font-size:13px;font-weight:800">Ải</button>
+        <button id="btnHelp" class="icon-btn" title="Hướng dẫn (?)">?</button>
+        <button id="btnMenu" class="icon-btn" title="Về menu">←</button>
+        <button id="btnMute" class="icon-btn" title="Âm thanh (M)">🔊</button>
+        <button id="btnRestart" class="icon-btn" title="Chơi lại (R)">↻</button>
+      </div>
+    </div>
+    <div id="bossBar" class="hidden">
+      <div id="bossName">BOSS</div>
+      <div class="bar boss-hp"><div id="bossFill" class="fill"></div></div>
+    </div>
+    <div id="banner" class="hidden"></div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="touchUI">
+    <div class="touch-left">
+      <button class="tbtn" id="tLeft" aria-label="Trái">◀</button>
+      <button class="tbtn" id="tRight" aria-label="Phải">▶</button>
+      <button class="tbtn" id="tJump" aria-label="Nhảy/Bay">⤒</button>
+    </div>
+    <div class="touch-right">
+      <button class="tbtn ssj" id="tSSJ" aria-label="Biến hình">★</button>
+      <button class="tbtn atk" id="tAtk" aria-label="Đánh">👊</button>
+      <button class="tbtn sp" id="tSp" aria-label="Kamehameha">🌀</button>
+    </div>
+  </div>
+
+  <!-- Overlays -->
+  <div id="titleScreen" class="overlay">
+    <div class="panel" style="position:relative">
+      <button id="btnHelpTitle" class="icon-btn help-fab" title="Hướng dẫn">?</button>
+      <h1>GOKU CHIBI</h1>
+      <h2>Đại Chiến Ngọc Rồng</h2>
+      <p class="desc">Vượt qua 3 ải: Đảo Quy Lão → Đồng bằng Đá → Hành tinh Namek</p>
+      <div class="controls-help">
+        <div><b>PC:</b> A/D di chuyển · W/Space nhảy-bay · J đánh · K/Ki năng · L biến hình</div>
+        <div><b>Touch:</b> dùng nút ảo bên dưới màn hình</div>
+      </div>
+      <div class="mode-btns">
+        <button id="btnStage" class="big-btn">⚔️ ĐI ẢI</button>
+        <button id="btnWD" class="big-btn wd-btn">🧱 THỦ THÀNH</button>
+      </div>
+      <p class="desc" style="margin-top:10px">West City — phòng thủ núi quái leo tường</p>
+      <div class="stage-btns">
+        <button class="stage-btn" data-stage="0"><b>ẢI 1</b><span>Đảo Quy Lão</span></button>
+        <button class="stage-btn" data-stage="1"><b>ẢI 2</b><span>Đồng bằng Đá</span></button>
+        <button class="stage-btn" data-stage="2"><b>ẢI 3</b><span>Hành tinh Namek</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="endScreen" class="overlay hidden">
+    <div class="panel">
+      <h1 id="endTitle">GAME OVER</h1>
+      <p id="endScore">ĐIỂM: 0</p>
+      <p id="endMsg" class="desc"></p>
+      <button id="btnAgain" class="big-btn">↻ CHƠI LẠI</button>
+    </div>
+  </div>
+
+  <!-- Chọn ải (mở từ HUD Đi ải) -->
+  <div id="stagePicker" class="overlay hidden">
+    <div class="panel">
+      <h2>CHỌN ẢI</h2>
+      <div class="stage-btns col">
+        <button class="stage-btn wide" data-pick="0"><b>ẢI 1 — ĐẢO QUY LÃO</b><span>Saibaman → Frieza</span></button>
+        <button class="stage-btn wide" data-pick="1"><b>ẢI 2 — ĐỒNG BẰNG ĐÁ</b><span>RR Robot + Saibaman → Cell</span></button>
+        <button class="stage-btn wide" data-pick="2"><b>ẢI 3 — HÀNH TINH NAMEK</b><span>Quái hỗn hợp → Majin Buu</span></button>
+      </div>
+      <button id="btnPickClose" class="big-btn" style="margin-top:14px;font-size:15px;padding:10px 26px">ĐÓNG</button>
+    </div>
+  </div>
+
+  <!-- Hướng dẫn chơi (dùng chung 2 chế độ) -->
+  <div id="helpOv" class="overlay hidden">
+    <div class="panel help-panel" style="position:relative">
+      <button id="btnHelpClose" class="icon-btn help-fab" title="Đóng (Esc)">✕</button>
+      <h2>HƯỚNG DẪN CHƠI</h2>
+      <div id="helpStage" class="help-cols">
+        <div class="help-col">
+          <h3>⚔️ ĐI ẢI</h3>
+          <div><b>A / D</b> hoặc <b>← →</b>: di chuyển</div>
+          <div><b>W / ↑ / Space</b>: nhảy — <b>giữ</b> để bay Cân Đẩu Vân (tốn Ki)</div>
+          <div><b>J / Z</b>: đánh combo 3 đòn (jab → kick → uppercut)</div>
+          <div><b>K / X</b>: chạm nhanh = Ki nhỏ · <b>giữ ≥0.45s</b> = Kamehameha lớn (tốn Ki)</div>
+          <div><b>L / C</b>: biến hình Super Saiyan khi đầy Ki</div>
+          <div><b>M</b>: tắt tiếng · <b>R</b>: chơi lại · <b>Enter</b>: bắt đầu</div>
+        </div>
+        <div class="help-col">
+          <h3>👆 ĐIỆN THOẠI</h3>
+          <div>◀ ▶ di chuyển · ⤒ nhảy/bay · 👊 đánh · 🌀 Ki/Kamehameha · ★ biến hình</div>
+          <h3 style="margin-top:10px">🎯 MỤC TIÊU</h3>
+          <div>Hạ quái theo đợt → hạ Boss → qua 3 ải: Đảo Quy Lão, Đồng bằng Đá, Hành tinh Namek.</div>
+        </div>
+      </div>
+      <div id="helpWD" class="help-cols hidden">
+        <div class="help-col">
+          <h3>🧱 THỦ THÀNH WEST CITY</h3>
+          <div>Tự động: Goku bắn <b>Ki Blast</b> ngắm quái cao nhất, <b>Kamehameha</b> tự phóng theo hồi chiêu. Quái trong <b>chùm đèn pha</b> có tỉ lệ <b>CRIT!</b> cao hơn.</div>
+          <div><b>Chạm quái</b>: khóa mục tiêu (Focus Fire — Goku dồn đạn) + bắn phụ. <b>TAP TO CAST SPIRIT BOMB</b>: chạm chọn điểm, chạm lại thả đỉnh núi.</div>
+          <div><b>Phím PC</b>: <b>Space/1</b> Kamehameha · <b>2</b> Spirit Bomb đỉnh núi · <b>Q W E R T</b> mua Wall/Goku/Kame/Z-Fighters/Bomb · <b>F</b> tốc độ · <b>P</b> pause.</div>
+          <div><b>3 = Kaioken ×2.5</b> (7s, tốn <b>1 HP</b> tường, CD 40s) · <b>4 = Senzu</b> (+5 HP, reset chiêu — rơi ~15% từ RR Robot, chắc chắn 1 từ Boss, tối đa 3 hạt; nút 🫘 trên thanh trạng thái).</div>
+          <div><b>Saibaman Đỏ</b> (nhấp đỏ gần tường): bị bắn hạ sẽ <b>nổ lan</b> — hãy Focus Fire hạ sớm; để nó leo tới đỉnh tường sẽ tự sát trừ 2–3 HP.</div>
+          <div><b>BEAM CLASH</b>: khi Boss xuống ≤60% máu và vào tầm giữa — <b>nhấp chuột trái / Space liên tục</b> để đẩy điểm giao về phía Boss trước khi hết giờ. Thắng = nổ lớn + vàng; thua = -3–4 HP tường.</div>
+          <div><b>3 ZONE xoay vòng</b>: Wave 1–5 <b>WEST CITY</b> (đèn pha → CRIT) · 6–10 <b>ROCKY PLAIN</b> (quái nhanh +15%) · 11–15 <b>NAMEK</b> (giáp giảm 20% dmg + tự hồi — tia <b>Special Beam</b> xuyên giáp). Mỗi wave %4 có <b>tàu Frieza thả dù</b> 6–10 quái giữa bãi.</div>
+          <div><b>Z-Fighters</b> (mở dần Krillin → Vegeta → Piccolo → Trunks): Krillin ném <b>Destructo-Disc</b> cắt xuyên 5 con · Vegeta <b>Galick Gun</b> · Piccolo <b>Special Beam</b> ưu tiên Boss/RR · Trunks <b>sóng Ki đẩy lùi</b> cột sát tường.</div>
+          <div><b>Phòng tuyến Capsule Corp</b>: nút <b>🛡</b> trên thanh trạng thái → <b>⚡ Hàng rào điện</b> (quái sát chân tường chậm 35% + giật điện) & <b>🔫 Pháo Ki mini</b> (tự quét chân núi, tính vào Ki/s).</div>
+          <div><b>🐉 SHENRON</b>: đủ <b>7 Ngọc Rồng</b> (mỗi Boss +1) → nút rồng sáng trên topbar → chọn 1 trong 4 điều ước vĩnh viễn: <b>+35% vàng</b> · <b>tường +2.5M</b> · <b>-15% cooldown</b> · <b>+1 HP/wave</b>.</div>
+          <div><b>🎁 BẾ QUAN</b>: rời game ≥10 phút → nhận vàng theo Ki/s (tối đa 8 giờ). <b>AUTO</b> trên nút bom: tự thả Spirit Bomb khi núi &gt;75% tường. <b>ENDLESS</b>: sau khi hạ Buu Wave 15 có thể chơi vô tận — quái/HP/vàng tăng dần, lưu kỷ lục bestWave.</div>
+          <div>Thẻ nâng cấp: <b>Wall</b> (+2.5m), <b>Goku</b> (Base→SSJ→SSJ2→SSJ3→SSJ God), <b>Kamehameha</b> (rộng/CD), <b>Z-Fighters</b>, <b>Spirit Bomb</b> (AoE/CD).</div>
+          <div>Nút góc trên: <b>←</b> menu · <b>?</b> giúp · <b>🔊</b> âm thanh · <b>1x/2x/3x</b> tốc độ · <b>⏸</b> tạm dừng.</div>
+        </div>
+        <div class="help-col">
+          <h3>🛡️ MỤC TIÊU</h3>
+          <div>Quái leo chồng thành núi — chặn trước khi vượt đỉnh tường (HP 20). Hạ Boss mỗi 5 wave để nhận <b>Ngọc Rồng</b>.</div>
+          <div>Vàng từ quái chết dùng mua nâng cấp; tiến trình lưu tự động.</div>
+          <button id="btnWipeWD" class="big-btn" style="margin-top:12px;font-size:12px;padding:8px 14px;background:#5d1f1f">🗑 XÓA TIẾN TRÌNH WD</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Wall Defense mode root -->
+<div id="wdRoot" class="wd-root hidden"></div>
+
+<script src="js/audio.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/wall-defense/config.js"></script>
+<script src="js/wall-defense/audio.js"></script>
+<script src="js/wall-defense/assets.js"></script>
+<script src="js/wall-defense/physics.js"></script>
+<script src="js/wall-defense/renderer.js"></script>
+<script src="js/wall-defense/game.js"></script>
+<script src="js/wall-defense/ui.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  }
+</script>
+</body>
+</html>

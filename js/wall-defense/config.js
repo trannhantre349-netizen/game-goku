@@ -1,0 +1,158 @@
+// wall-defense/config.js — cấu hình chế độ Thủ thành West City
+window.WD = window.WD || {};
+WD.Config = {
+  VIEW_W: 540,
+  VIEW_H: 960,
+
+  COL_W: 30,              // độ rộng 1 cột heightmap (px logic)
+  PX_PER_M: 85,           // 85px = 1 mét — tường 5m ≈ 44% chiều cao view
+  GROUND_Y: 872,          // mặt đất logic
+  WALL_X: 0,               // tường áp sát mép trái màn hình
+  WALL_W: 170,             // mặt cắt tường dày
+  WALL_BASE_H: 5,          // mét — tường khởi đầu (game mới)
+  WALL_MAX_H: 16,          // mét tối đa
+  WALL_HP: 20,
+  WALL_DMG_PER_HIT: 1,
+
+  // quái — mH = chiều cao logic (px), đồng thời là lượng cộng vào heightmap
+  MONSTERS: {
+    saibaman:    { hp: 26,  speed: 36, mH: 85,  gold: 6,  sprite: 'saibaman', tint: null },
+    saibamanRed: { hp: 34,  speed: 50, mH: 85,  gold: 12, sprite: 'saibaman', tint: '#ff1744' },
+    infected:   { hp: 44,  speed: 27, mH: 90,  gold: 9,  sprite: 'saibaman', tint: '#7e57c2' },
+    rr:         { hp: 95,  speed: 17, mH: 115, gold: 18, sprite: 'rr-robot',  tint: null },
+    boss:       { hp: 700, speed: 9,  mH: 175, gold: 120, sprite: 'boss-frieza', tint: null },
+  },
+
+  // Saibaman Đỏ: leo tới đỉnh tường → tự sát trừ HP; bị bắn hạ → nổ lan AoE + thưởng vàng
+  RED_SAI: {
+    wallDmgMin: 2, wallDmgMax: 3,     // HP tường mất khi phát nổ trên tường
+    aoeRadius: 150, aoeDmg: 55,       // nổ lan khi bị hạ ngoài bãi
+    goldBonus: 10,                    // vàng thưởng thêm khi tự sát thành công
+    blinkDist: 170,                   // px — nhấp cảnh báo khi gần tường
+  },
+
+  BOSSES: [
+    { name: 'FRIEZA',     sprite: 'boss-frieza', hp: 700,  gold: 250, beamColor: '#e040fb' },
+    { name: 'CELL',       sprite: 'boss-cell',   hp: 1050, gold: 400, beamColor: '#76ff03' },
+    { name: 'MAJIN BUU',  sprite: 'boss-buu',    hp: 1500, gold: 650, beamColor: '#ff4081' },
+  ],
+
+  KAIKO: { rateMul: 2.5, dur: 7, cooldown: 40, wallCost: 1 },
+  SENZU: { heal: 5, max: 3, dropChanceRR: 0.15 },
+
+  // Beam Clash — đọ chưởng với Boss
+  CLASH: {
+    hpTrigger: 0.6,        // boss máu ≤60% mới kích hoạt
+    rangeX: 0.62,          // boss phải tiến vào x < VIEW_W*rangeX
+    dur: 5.5,              // giây
+    winOrb: 0.88, loseOrb: 0.06,
+    drift: 0.055,          // orb trôi về phía Goku mỗi giây
+    push: 0.14,            // mỗi click/Space
+    winDmg: 300, winAoe: 140, winGold: 80,
+    loseHpMin: 3, loseHpMax: 4,
+  },
+
+  ZONES: ['WEST CITY', 'ROCKY PLAIN', 'NAMEK'],
+
+  // zone theo wave: 1-5 Tây, 6-10 Rocky, 11-15 Namek, rồi lặp
+  zoneOfWave(w) { return Math.floor((w - 1) / 5) % 3; },
+  ZONE_MODS: [
+    { id: 'westcity', spd: 1.0,  name: 'WEST CITY' },
+    { id: 'rocky',     spd: 1.15, name: 'ROCKY PLAIN' },   // quái nhanh hơn 15%
+    { id: 'namek',     spd: 1.0,  name: 'NAMEK' },         // giáp 20% + tự hồi
+  ],
+  NAMEK: { armor: 0.8, regenDelay: 3, regenRate: 4 },   // dmg ×0.8, hồi 4hp/s sau 3s không trúng
+
+  // Goku forms — fireRate = phát/giây, dmg = sát thương mỗi phát (đơn vị "Ki")
+  FORMS: [
+    { id: 0, name: 'GOKU',            sprite: 'goku-base', sprite2: null,        fireRate: 1.6, dmg: 1.0, cost: 0,    desc: 'Dạng thường' },
+    { id: 1, name: 'SUPER SAIYAN',    sprite: 'goku-ssj',  sprite2: null,        fireRate: 2.2, dmg: 1.6, cost: 400,  desc: 'Vàng, nhanh hơn' },
+    { id: 2, name: 'SSJ 2',           sprite: 'goku-ssj',  sprite2: '#ff7043',   fireRate: 3.0, dmg: 2.4, cost: 1200, desc: 'Tốc độ + sét' },
+    { id: 3, name: 'SSJ 3',           sprite: 'goku-ssj',  sprite2: '#ff5252',   fireRate: 3.8, dmg: 3.4, cost: 3000, desc: 'Long tóc' },
+    { id: 4, name: 'SSJ GOD',         sprite: 'goku-ssj',  sprite2: '#40c4ff',   fireRate: 5.0, dmg: 5.0, cost: 8000, desc: 'Aura lam' },
+  ],
+
+  // kinh tế nâng cấp (giá theo cấp hiện tại)
+  COSTS: {
+    wallPerLevel: l => Math.round(140 * Math.pow(l + 1, 1.45)),   // +2.5m / cấp
+    wallHeightPerLevel: 2.5,
+    goku: [400, 1200, 3000, 8000],                                  // giá form kế tiếp
+    kame: {
+      base: 180,
+      perLevel: l => Math.round(180 * Math.pow(l + 1, 1.35)),
+      // mỗi cấp: +bề rộng tia & -cooldown
+      width: l => 95 + l * 30,
+      cooldown: l => Math.max(7, 20 - l * 2.2),
+      dps: 26,
+    },
+    zfighters: {
+      krillin: { cost: 260,  name: 'KRILLIN',  desc: 'Ki nhanh + Destructo-Disc' },
+      vegeta:  { cost: 620,  name: 'VEGETA',   desc: 'Mạnh + GALICK' },
+      piccolo: { cost: 950,  name: 'PICCOLO',  desc: 'Special Beam xuyên giáp' },
+      trunks:  { cost: 1400, name: 'TRUNKS',   desc: 'Sóng Ki đẩy lùi' },
+    },
+    capsule: {
+      fence:  { base: 320, perLevel: l => Math.round(320 * Math.pow(l + 1, 1.5)), max: 3,
+                slow: 0.65, shockDps: 5,  desc: 'Hàng rào điện: chậm 35% + giật điện' },
+      cannon: { base: 380, perLevel: l => Math.round(380 * Math.pow(l + 1, 1.5)), max: 3,
+                dps: 8, interval: 0.55, desc: 'Pháo Ki mini quét chân núi' },
+    },
+    // kỹ năng Z-Fighters
+    ZF_SKILL: {
+      disc:    { every: 4.2, dmg: 30, pierce: 5, speed: 700,  r: 16 },
+      sbc:     { every: 7.5, dps: 60, dur: 0.4, halfW: 26, speed: 0 },
+      trunks:  { every: 9.0, pushR: 520, dmg: 15, range: 3 },   // range = số cột sát tường
+      ship:    { drops: [6, 10], everyWaveMod: 4 },
+    },
+    // Đợt 4
+    ZF_LV: {
+      max: 10, baseCost: 2000,
+      costLv: l => Math.round(2000 * Math.pow(l + 1, 1.4)),
+      dmgPerLv: 0.15, cdPerLv: 0.05, cdFloor: 0.7,
+    },
+    SHENRON: { need: 7 },
+    OFFLINE: { minMinutes: 10, maxHours: 8, goldPerMinKi: 0.12, waveBonus: 0.02 },
+    AUTO_BOMB: { pilePct: 0.75 },
+    ENDLESS: { hpGrowth: 0.07, goldGrowth: 0.05, startWave: 16 },
+    bomb: {
+      base: 200,
+      perLevel: l => Math.round(200 * Math.pow(l + 1, 1.3)),
+      radius: l => 220 + l * 50,
+      cooldown: l => Math.max(9, 26 - l * 2.4),
+      dmg: 160,
+    },
+  },
+
+  // sóng quái
+  SPAWN: {
+    baseInterval: 2.4,          // giây giữa 2 con
+    minInterval: 0.55,
+    intervalDecay: 0.965,       // mỗi wave
+    batch: w => Math.min(3 + Math.floor(w * 0.8), 9),
+    infectedFromWave: 3,
+    rrFromWave: 5,
+    redFromWave: 4,         // Saibaman Đỏ xuất hiện từ wave này
+    bossEvery: 5,
+  },
+
+  BOLT: { speed: 950, r: 12, goldColor: '#ffd54f' },
+  KAME: { color: '#4dd2ff', core: '#ffffff' },
+
+  // chùm đèn pha — fx = tỉ lệ theo VIEW_W, ph = pha quét; quái trong chùm sáng → crit cao hơn
+  SEARCHLIGHTS: [
+    { fx: 0.55, yOff: -20, ph: 0 },
+    { fx: 0.80, yOff: -20, ph: 2.4 },
+  ],
+  SEARCHLIGHT: { len: 640, halfWidth: 95 },
+  CRIT: { base: 0.08, litBonus: 0.20, mul: 1.8 },
+  CLICK_BOLT: { cd: 0.12, dmgMul: 0.4, speed: 1300, r: 9, color: '#8ecbff' },
+
+  COLORS: {
+    skyTop: '#0a1230', skyBot: '#1c2f5e',
+    mountain: '#3a2f28', mountainTop: '#5d4a3a',
+    wall: '#6d6d78', wallDark: '#4a4a55',
+    ground: '#232030',
+  },
+
+  SAVE_KEY: 'goku_wall_defense_save_v1',
+};
