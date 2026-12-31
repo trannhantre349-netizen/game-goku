@@ -1,5 +1,5 @@
 // service-worker.js — basic offline cache for GitHub Pages / static hosting
-const CACHE = 'goku-chibi-v13';
+const CACHE = 'goku-chibi-v14';
 const ASSETS = [
   './',
   './index.html',

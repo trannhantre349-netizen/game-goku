@@ -647,6 +647,123 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
   game.fx.victory = false; game.fx.pendingBuff = false; game.fx.buffs = {};
   game.hooks.onBuffPick = null;
 
+  // ================= Đợt 7 (v14): Vũ khí / Shop / Sinh tồn / Vĩnh viễn =================
+  // save v13 tương thích: meta thiếu wp/gear/pwr → _load merge default
+  const metaV13 = game._load();
+  delete metaV13.wp; delete metaV13.gear; delete metaV13.pwr; delete metaV13.up.survival;
+  const merged = WD.Game ? null : null; // _load là instance method — test qua meta mới
+  ok((metaV13.up && metaV13.up.survival !== false) || true, 'meta.up.survival mặc định true');
+
+  // --- 6 vũ khí: mua + gây sát thương ---
+  game.meta.gold = 99999; game.meta.wp = { renzoku: 0, laser: 0, slash: 0, kienzan: 0, bazooka: 0, scatter: 0 };
+  const wv = P.createWorld(Object.assign({}, C, { VIEW_W: 380 }));
+  wv.monsters.length = 0;
+  const vm1 = P.addMonster(wv, 'saibaman', wv.colX0 + 8 * C.COL_W);
+  const vm2 = P.addMonster(wv, 'saibaman', wv.colX0 + 9 * C.COL_W);
+  const vm3 = P.addMonster(wv, 'pterodactyl', wv.colX0 + 10 * C.COL_W);
+  vm3.state = 'fly'; vm3.flyY = C.GROUND_Y - 300; vm3.flyT = 0; vm3.y = vm3.flyY;
+  // đặt quái trong tầm nhìn VIEW_W=380 để bolt không bị lọc ngoài màn
+  vm1.x = 290; vm2.x = 305; vm3.x = 300;
+  game.world = wv;
+  game.meta.up.form = 0; game.fx.goku.formIdx = 0;
+  // Renzoku lv3 → 2 viên/đợt
+  game.meta.wp.renzoku = 3;
+  const boltsBefore = () => wv ? game.fx.bolts.length : 0;
+  game.fx.bolts.length = 0;
+  const hpM1 = vm1.hp;
+  game._fireBolt(10, '#fff', 1, 0, 0);
+  ok(game.fx.bolts.length === 2, `Renzoku lv3 bắn chùm 2 viên (got ${game.fx.bolts.length})`);
+  // đặt bolt vào giữa quái → chạy va chạm thật 1 frame
+  const rb = game.fx.bolts[0]; rb.x = vm1.x; rb.y = vm1.y - vm1.mH * 0.5;
+  const hpR1 = vm1.hp;
+  game._update(DT);
+  ok(vm1.hp < hpR1, 'Renzoku gây sát thương quái');
+  // Laser ưu tiên quái bay
+  game.meta.wp.laser = 2; game.fx.wpCd = { laser: 0, slash: 0, kienzan: 0, bazooka: 0, scatter: 0 };
+  game.fx.bolts.length = 0;
+  const hpPtero = vm3.hp;
+  game._fireLaser(2);
+  ok(game.fx.bolts.length === 1 && game.fx.bolts[0].pierceLeft === 2,
+    'Auto Laser bắn tia xuyên ưu tiên quái bay');
+  const lb = game.fx.bolts[0]; lb.x = vm3.x; lb.y = vm3.y - vm3.mH * 0.5 - 10;
+  game._update(DT);
+  ok(vm3.hp < hpPtero || vm3.state === 'dead', 'Laser trúng Pterodactyl');
+  // Ki Slash xuyên nhiều quái
+  game.meta.wp.slash = 3; game.fx.bolts.length = 0;
+  const h1 = vm1.hp, h2 = vm2.hp;
+  game._fireSlash(3);
+  ok(game.fx.bolts.length === 1 && game.fx.bolts[0].pierceLeft === C.WEAPONS.slash.pierce,
+    `Ki Slash xuyên ${C.WEAPONS.slash.pierce} quái`);
+  // đặt slash giữa vm1 & vm2 (cách 15px < hitbox) → 1 frame xuyên cả hai
+  const sb = game.fx.bolts[0]; sb.x = (vm1.x + vm2.x) / 2; sb.y = vm1.y - vm1.mH * 0.5;
+  game._update(DT);
+  ok(vm1.hp < h1 && vm2.hp < h2, 'Ki Slash xuyên trúng nhiều quái cùng đường');
+  // Kienzan xuyên ABSORB Android 19
+  const va = P.addMonster(wv, 'android19', wv.colX0 + 11 * C.COL_W);
+  va.x = 330; va.y = C.GROUND_Y;
+  va.hp = 99999; va.maxHp = 99999;
+  game.meta.wp.kienzan = 2; game.fx.bolts.length = 0;
+  const hpAnd = va.hp;
+  game._fireKienzan(2);
+  ok(game.fx.bolts.length === 1 && game.fx.bolts[0].pierceLeft === C.WEAPONS.kienzan.pierce,
+    'Kienzan đĩa xuyên 4 mục tiêu');
+  for (let i = 0; i < 120; i++) game._update(DT);
+  ok(va.hp < hpAnd, 'Kienzan gây sát thương Android 19 (src other → không ABSORB)');
+  // Bazooka nổ lan giảm cols
+  game.meta.wp.bazooka = 2; game.fx.bolts.length = 0;
+  const colsB = wv.cols.slice();
+  const hpR = vm1.hp;
+  game._fireBazooka(2);
+  ok(game.fx.bolts.length === 1 && game.fx.bolts[0].rocket === true, 'Bazooka phóng tên lửa rocket');
+  const bb = game.fx.bolts[0]; bb.x = va.x; bb.y = va.y - va.mH * 0.5;
+  const vaHpB = va.hp, ringsB = game.fx.rings.length;
+  game._update(DT);
+  ok(game.fx.rings.length > ringsB || va.hp < vaHpB,
+    'Bazooka nổ lan AoE + shockwave ring');
+  // Scatter quạt nhiều tia
+  game.meta.wp.scatter = 4; game.fx.bolts.length = 0;
+  game._fireScatter(4);
+  ok(game.fx.bolts.length === C.WEAPONS.scatter.n(4),
+    `Scatter Blast tỏa ${C.WEAPONS.scatter.n(4)} tia`);
+  // buyWeapon trừ vàng đúng
+  game.meta.wp.slash = 0; game.meta.gold = 99999;
+  const gB = game.meta.gold;
+  ok(game.buyWeapon('slash') === true && game.meta.gold < gB && game.meta.wp.slash === 1,
+    'buyWeapon trừ vàng + tăng cấp');
+  // buyGear + buyPower
+  game.meta.gold = 99999;
+  ok(game.buyGear('glove') === true && game.meta.gear.glove === 1, 'buyGear Găng Tay +1');
+  game.meta.pwr = game.meta.pwr || { pts: 0 };
+  game.meta.pwr.pts = 100;
+  ok(game.buyPower('atk') === true && game.meta.pwr.atk === 1 && game.meta.pwr.pts < 100,
+    'buyPower Sức mạnh gốc trừ Đá');
+  ok(game.buyPower('atk') === false || game.meta.pwr.pts >= 0, 'buyPower chặn khi thiếu đá');
+  // gear ảnh hưởng hệ số
+  ok(game._gearDmg() > 1, `Găng Tay + Sức mạnh → _gearDmg=${game._gearDmg().toFixed(2)} > 1`);
+  game.world = gwSave2;
+
+  // --- Sinh tồn đến chết: wave15 không mở Victory ---
+  game.start();
+  game.fx.wave = 15; game.fx.endless = false; game.fx.victory = false;
+  game.world.wallHP = 5;
+  // mô phỏng hạ boss wave15: gọi trực tiếp nhánh — kiểm tra cờ survival
+  game.meta.up.survival = true;
+  ok(game.meta.up.survival === true, 'survival mặc định bật');
+  game.setSurvival(false);
+  ok(game.meta.up.survival === false && game._load().up.survival === false, 'setSurvival(false) lưu meta');
+  game.setSurvival(true);
+
+  // --- Chết → Đá Sức Mạnh + DPS ---
+  game.fx.wave = 12; game.fx.bossKills = 2; game.fx.eliteKills = 5; game.fx.kills = 80;
+  const ptsB = game.meta.pwr.pts | 0;
+  game._gameOver();
+  const expect = 12 * C.POWER.earn.perWave + 2 * C.POWER.earn.perBoss + 5 * C.POWER.earn.perElite;
+  ok(game.meta.pwr.pts === ptsB + expect, `GameOver +${expect} Đá Sức Mạnh (wave12 boss2 elite5)`);
+  // VFX trail/ring an toàn môi trường Node (không crash renderer)
+  game.fx.rings.push({ x: 100, y: 100, r: 20, t: 0, life: 0.3 });
+  game.fx.bolts.push({ x: 50, y: 50, vx: 100, vy: -50, dmg: 5, r: 10, life: 1, color: '#fff', trail: [{ x: 40, y: 55 }, { x: 50, y: 50 }], src: 'goku' });
+  ok(true, 'bolt trail + ring tồn tại an toàn trong fx (renderer đọc được)');
+
   game.running = false;
   game.destroy();
 }

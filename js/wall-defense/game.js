@@ -38,7 +38,12 @@ WD.Game = class {
       gold: 0, dragons: 0, kills: 0, bestWave: 0, senzu: 0, lastSavedAt: 0, shards: 0,
       prestige: { gold: 0, wall: 0, cd: 0, heal: 0 },   // điều ước Shenron (vĩnh viễn)
       up: { wall: 0, form: 0, kame: 0, bomb: 0, krillin: false, vegeta: false,
-            piccolo: false, trunks: false, fence: 0, cannon: 0, zfLv: 0, autoBomb: false },
+            piccolo: false, trunks: false, fence: 0, cannon: 0, zfLv: 0, autoBomb: false,
+            survival: true, nyoibo: 0 },
+      // v14: kho vũ khí / trang bị trong ván / nâng cấp vĩnh viễn
+      wp: { renzoku: 0, laser: 0, slash: 0, kienzan: 0, bazooka: 0, scatter: 0 },
+      gear: { glove: 0, scouter: 0, armor: 0, core: 0, radar: 0 },
+      pwr: { pts: 0, atk: 0, gold: 0, wall: 0, wep: 0, luck: 0 },
     };
     try {
       const s = JSON.parse(localStorage.getItem(this.cfg.SAVE_KEY) || 'null');
@@ -46,6 +51,11 @@ WD.Game = class {
         const m = Object.assign(def, s, { up: Object.assign(def.up, s.up) });
         m.prestige = Object.assign(def.prestige, s.prestige || {});
         m.shards = s.shards | 0;
+        // v14: merge an toàn save cũ — wp/gear/pwr/survival thiếu thì lấy default
+        m.wp = Object.assign({}, def.wp, s.wp || {});
+        m.gear = Object.assign({}, def.gear, s.gear || {});
+        m.pwr = Object.assign({}, def.pwr, s.pwr || {});
+        if (s.up) { m.up.survival = s.up.survival !== false; m.up.nyoibo = s.up.nyoibo | 0; }
         return m;
       }
     } catch (e) { /* ignore */ }
@@ -57,13 +67,32 @@ WD.Game = class {
   }
 
   // ---------- prestige Shenron ----------
-  _goldMul()   { return 1 + 0.35 * ((this.meta.prestige && this.meta.prestige.gold) || 0); }
+  _goldMul()   { const g = this.meta.gear || {}, p = this.meta.pwr || {};
+    return (1 + 0.35 * ((this.meta.prestige && this.meta.prestige.gold) || 0))
+      * (1 + 0.08 * (g.radar | 0)) * (1 + 0.10 * (p.gold | 0)); }
   _cdMul()     { return Math.max(0.6, 1 - 0.15 * ((this.meta.prestige && this.meta.prestige.cd) || 0)); }
   _wallBonus() { return 2.5 * ((this.meta.prestige && this.meta.prestige.wall) || 0); }
   _healWave()  { return (this.meta.prestige && this.meta.prestige.heal) || 0; }
   _zfMul()     { return 1 + this.cfg.COSTS.ZF_LV.dmgPerLv * (this.meta.up.zfLv | 0); }
   _zfCdMul()   { return Math.max(this.cfg.COSTS.ZF_LV.cdFloor,
     1 - this.cfg.COSTS.ZF_LV.cdPerLv * (this.meta.up.zfLv | 0)); }
+
+  // ---------- v14: hệ số vũ khí / trang bị / vĩnh viễn ----------
+  // cấp hiệu dụng của vũ khí (Vĩnh viễn +wep cộng thêm cho renzoku/laser)
+  _wpLv(kind) {
+    const base = this.meta.wp ? (this.meta.wp[kind] | 0) : 0;
+    const bonus = (kind === 'renzoku' || kind === 'laser')
+      ? Math.min(this.cfg.POWER.items.wep.max, (this.meta.pwr && this.meta.pwr.wep) | 0) : 0;
+    return Math.min(this.cfg.WEAPONS[kind].max, base + bonus);
+  }
+  _gearDmg()  { const g = this.meta.gear || {}, p = this.meta.pwr || {};
+    return (1 + 0.12 * (g.glove | 0)) * (1 + 0.08 * (p.atk | 0)); }
+  _boltSpd()  { return 1 + 0.06 * ((this.meta.gear && this.meta.gear.glove) | 0); }
+  _critBonus(){ return 0.04 * ((this.meta.gear && this.meta.gear.scouter) | 0); }
+  _gearCd()   { return Math.max(0.65, 1 - 0.03 * ((this.meta.gear && this.meta.gear.core) | 0)); }
+  _wallMaxHP(){ const g = this.meta.gear || {}, p = this.meta.pwr || {};
+    return this.cfg.WALL_HP + 4 * (g.armor | 0) + 5 * (p.wall | 0); }
+  _armorHeal(){ return 0.4 * ((this.meta.gear && this.meta.gear.armor) | 0); }
 
   // ---------- lifecycle ----------
   // chiều rộng logic theo tỉ lệ canvas: cao cố định 960, rộng = 960 × aspect (khớp khít, không viền)
@@ -123,6 +152,9 @@ WD.Game = class {
       this.cfg.WALL_BASE_H + this.meta.up.wall * this.cfg.COSTS.wallHeightPerLevel + this._wallBonus());
     this.world.fence = this.meta.up.fence | 0;
     this.world.cannon = this.meta.up.cannon | 0;
+    // v14: Max HP tường gồm Giáp Gia Cố + HP Tường Gốc vĩnh viễn
+    this.world.wallMaxHP = this._wallMaxHP();
+    this.world.wallHP = this.world.wallMaxHP;
     this.fx = {
       bolts: [], beam: null, bomb: null, clash: null,
       particles: [], texts: [], shake: 0,
@@ -140,6 +172,9 @@ WD.Game = class {
       // v13
       items: [], puar: null, feverT: 0, buffs: {}, buffPick: null, pendingBuff: false,
       bloodMoon: false, oozaruSlamT: 0, nyoiboT: 0, nyoiboFx: null,
+      // v14
+      wpCd: { laser: 0, slash: 0, kienzan: 0, bazooka: 0, scatter: 0 },
+      rings: [], bossKills: 0, eliteKills: 0,
     };
     this.fx.allies = this._buildAllies();
     this.fx.toSpawn = this._waveQuota(1);
@@ -225,7 +260,9 @@ WD.Game = class {
   // tỉ lệ rơi capsule/shard — buff Kho Báu Capsule +10%
   _dropChance(base) {
     const buffs = (this.fx && this.fx.buffs) || {};
-    return base * (1 + (buffs.capsluck ? this.cfg.CAPSULE.luckBonus : 0));
+    const g = this.meta.gear || {}, p = this.meta.pwr || {};
+    return base * (1 + (buffs.capsluck ? this.cfg.CAPSULE.luckBonus : 0))
+      * (1 + 0.04 * (g.radar | 0)) * (1 + 0.06 * (p.luck | 0));
   }
 
   _collectItem(it) {
@@ -361,7 +398,7 @@ WD.Game = class {
   // tung xúc xắc crit: trong đèn pha +20%, ngoài +8%
   _rollCrit(m) {
     const c = this.cfg.CRIT;
-    const p = c.base + (this._lit(m) ? c.litBonus : 0);
+    const p = c.base + (this._lit(m) ? c.litBonus : 0) + this._critBonus();
     return Math.random() < p;
   }
 
@@ -742,6 +779,65 @@ WD.Game = class {
     return ok;
   }
 
+  // ---------- v14: mua vũ khí / trang bị / vĩnh viễn ----------
+  buyWeapon(kind) {
+    const W = this.cfg.WEAPONS[kind];
+    if (!W) return false;
+    this.meta.wp = this.meta.wp || {};
+    const lv = this.meta.wp[kind] | 0;
+    if (lv >= W.max) return false;
+    const cost = W.perLevel(lv);
+    if (this.meta.gold < cost) return false;
+    this.meta.gold -= cost;
+    this.meta.wp[kind] = lv + 1;
+    WD.Audio.shopBuy && WD.Audio.shopBuy();
+    this._save();
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+    return true;
+  }
+  buyGear(kind) {
+    const G = this.cfg.GEAR[kind];
+    if (!G) return false;
+    this.meta.gear = this.meta.gear || {};
+    const lv = this.meta.gear[kind] | 0;
+    if (lv >= G.max) return false;
+    const cost = G.perLevel(lv);
+    if (this.meta.gold < cost) return false;
+    this.meta.gold -= cost;
+    this.meta.gear[kind] = lv + 1;
+    // Giáp Gia Cố: cập nhật Max HP tường ngay trong ván
+    if (kind === 'armor') {
+      const nh = this._wallMaxHP();
+      this.world.wallHP += nh - this.world.wallMaxHP;
+      this.world.wallMaxHP = nh;
+    }
+    WD.Audio.shopBuy && WD.Audio.shopBuy();
+    this._save();
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+    return true;
+  }
+  buyPower(kind) {
+    const P = this.cfg.POWER.items[kind];
+    if (!P) return false;
+    this.meta.pwr = this.meta.pwr || { pts: 0 };
+    const lv = this.meta.pwr[kind] | 0;
+    const max = P.max || 99;
+    if (lv >= max) return false;
+    const cost = P.cost(lv);
+    if ((this.meta.pwr.pts | 0) < cost) return false;
+    this.meta.pwr.pts -= cost;
+    this.meta.pwr[kind] = lv + 1;
+    WD.Audio.powerCrystal && WD.Audio.powerCrystal();
+    this._save();
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+    return true;
+  }
+  setSurvival(on) {
+    this.meta.up.survival = !!on;
+    this._save();
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+  }
+
   // ---------- HUD state ----------
   _gokuHand() {
     const cfg = this.cfg;
@@ -759,6 +855,7 @@ WD.Game = class {
     if (u.trunks) v += this.cfg.COSTS.ZF_SKILL.trunks.dmg / this.cfg.COSTS.ZF_SKILL.trunks.every;
     v += (u.cannon | 0) * this.cfg.COSTS.capsule.cannon.dps;   // Pháo Ki mini Capsule
     v += c.COSTS.kame.dps * 0.35 * (u.kame + 1) * 0.4 + 8;
+    v += 10 * (((this.meta.gear && this.meta.gear.core) | 0));   // Lõi Ki Nén
     return Math.round(v * 10) / 10;
   }
 
@@ -782,6 +879,28 @@ WD.Game = class {
         nyoibo: { lv: u.nyoibo | 0, max: c.NYOIBO.max, cost: (u.nyoibo | 0) < c.NYOIBO.max ? c.NYOIBO.perLevel(u.nyoibo | 0) : null },
       },
       up: u,
+      survival: this.meta.up.survival !== false,
+      wp: Object.keys(this.cfg.WEAPONS).map(k => {
+        const W = this.cfg.WEAPONS[k];
+        const owned = (this.meta.wp && this.meta.wp[k]) | 0;
+        const lv = this._wpLv(k);
+        return { kind: k, name: W.name, lv, max: W.max,
+          cost: owned < W.max ? W.perLevel(owned) : null,
+          ready: lv > 0 };
+      }),
+      gear: Object.keys(this.cfg.GEAR).map(k => {
+        const G = this.cfg.GEAR[k];
+        const lv = (this.meta.gear && this.meta.gear[k]) | 0;
+        return { kind: k, name: G.name, desc: G.desc, lv, max: G.max,
+          cost: lv < G.max ? G.perLevel(lv) : null };
+      }),
+      pwr: { pts: (this.meta.pwr && this.meta.pwr.pts) | 0,
+        items: Object.keys(this.cfg.POWER.items).map(k => {
+          const P = this.cfg.POWER.items[k];
+          const lv = (this.meta.pwr && this.meta.pwr[k]) | 0;
+          return { kind: k, name: P.name, desc: P.desc, lv, max: P.max || 99,
+            cost: lv < P.max ? P.cost(lv) : null };
+        }) },
       speed: this.speed, muted: WD.Audio.muted,
       kaioken: { t: Math.max(0, this.fx.kaiokenT), cd: Math.max(0, this.fx.kaiokenCd), cdMax: c.KAIKO.cooldown, active: this.fx.kaiokenT > 0 },
       senzu: this.meta.senzu | 0,
@@ -840,8 +959,8 @@ WD.Game = class {
       w.zone = cfg.zoneOfWave(fx.wave);
       const zone = cfg.ZONES[w.zone];
       this._banner(`WAVE ${fx.wave} — ${zone}`, '#ffd54f');
-      // điều ước Shenron: hồi HP sau mỗi wave
-      const hpw = this._healWave();
+      // điều ước Shenron: hồi HP sau mỗi wave (+ Giáp Gia Cố)
+      const hpw = this._healWave() + this._armorHeal();
       if (hpw > 0) {
         w.wallHP = Math.min(w.wallMaxHP, w.wallHP + hpw);
         this._text(cfg.VIEW_W / 2, 170, `+${hpw} HP WALL`, '#69f0ae', 18);
@@ -1005,6 +1124,11 @@ WD.Game = class {
     // ----- bolts (Destructo-Disc xuyên 5 con) -----
     for (const bl of fx.bolts) {
       bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.life -= dt;
+      // v14: vệt đuôi chổi + rocket chạm đất nổ
+      if (!bl.trail) bl.trail = [];
+      bl.trail.push({ x: bl.x, y: bl.y });
+      if (bl.trail.length > 6) bl.trail.shift();
+      if (bl.rocket && bl.y > cfg.GROUND_Y - 14) { this._rocketBoom(bl, null); continue; }
       if (bl.disc) {
         let sliced = false;
         for (const m of w.monsters) {
@@ -1024,9 +1148,11 @@ WD.Game = class {
       }
       for (const m of w.monsters) {
         if (m.state === 'dead') continue;
+        if (bl.pierceIds && bl.pierceIds.has(m.id)) continue;
         const dx = m.x - bl.x, dy = (m.y - m.mH * 0.5) - bl.y;
         if (dx * dx + dy * dy < (bl.r + m.mH * 0.38) ** 2) {
-          bl.life = 0;
+          // Tên lửa Hoi-Poi: nổ lan AoE thay vì sát thương đơn
+          if (bl.rocket) { this._rocketBoom(bl, m); break; }
           const crit = this._rollCrit(m);
           // Android 19: hấp thụ ~30% đòn Ki thường của Goku — crit/xuyên/đòn khác bỏ qua
           if (m.kind === 'android19' && bl.src === 'goku' && !crit &&
@@ -1034,11 +1160,21 @@ WD.Game = class {
             m._hitT = w.time; m.flash = 0.12;
             this._text(m.x, m.y - m.mH - 16, 'ABSORB!', '#ffffff', 15);
             WD.Audio.click();
-            break;
+            if (bl.pierceIds) { bl.pierceIds.add(m.id); bl.pierceLeft--; if (bl.pierceLeft <= 0) { bl.life = 0; } }
+            continue;
           }
           const dmg = bl.dmg * (crit ? this._critMul() : 1);
           const died = WD.Physics.damageMonster(w, m, dmg, bl.kb, false, bl.src || 'goku');
           if (!died) this._dmgNum(m, dmg, crit);
+          // v14: đạn xuyên (Ki Slash/Kienzan/Laser) — ghi id đã trúng, không chết
+          if (bl.pierceIds) {
+            bl.pierceIds.add(m.id);
+            bl.pierceLeft--;
+            this._spark(bl.x, bl.y, crit ? '#ffab40' : bl.color);
+            if (bl.pierceLeft <= 0) bl.life = 0;
+            continue;
+          }
+          bl.life = 0;
           // buff Đạn Nảy: nảy sang quái gần nhất (50% dmg, 1 lần/viên)
           if (!died && bl.src === 'goku' && fx.buffs.bounce && !bl.bounced) {
             bl.bounced = true;
@@ -1054,6 +1190,7 @@ WD.Game = class {
             }
           }
           this._spark(bl.x, bl.y, crit ? '#ffab40' : bl.color);
+          this._ring(bl.x, bl.y, 26);
           break;
         }
       }
@@ -1069,6 +1206,26 @@ WD.Game = class {
     fx.particles = fx.particles.filter(p => p.life > 0);
     for (const tx of fx.texts) tx.t += dt;
     fx.texts = fx.texts.filter(tx => tx.t < tx.life);
+    // v14: shockwave rings
+    if (!fx.rings) fx.rings = [];
+    for (const r of fx.rings) r.t += dt;
+    fx.rings = fx.rings.filter(r => r.t < r.life);
+    for (const g of fx.gokuList || []) if (g.recoil) g.recoil = Math.max(0, g.recoil - dt * 2);
+    if (fx.goku && fx.goku.recoil) fx.goku.recoil = Math.max(0, fx.goku.recoil - dt * 2);
+
+    // ----- v14: Kho Vũ Khí — tự động theo cooldown -----
+    if (!fx.wpCd) fx.wpCd = { laser: 0, slash: 0, kienzan: 0, bazooka: 0, scatter: 0 };
+    const wcd = fx.wpCd;
+    for (const k of Object.keys(wcd)) {
+      const lv = this._wpLv(k);
+      if (lv <= 0) { wcd[k] = 0; continue; }
+      wcd[k] -= dt;
+      if (wcd[k] <= 0) {
+        const W = cfg.WEAPONS[k];
+        wcd[k] = W.every * this._gearCd() / (1 + lv * 0.04);
+        this['_fire' + k[0].toUpperCase() + k.slice(1)](lv);
+      }
+    }
     if (fx.shake > 0) fx.shake = Math.max(0, fx.shake - dt * 3);
     if (fx.bannerT > 0) { fx.bannerT -= dt; if (fx.bannerT <= 0) fx.banner = null; }
 
@@ -1098,14 +1255,21 @@ WD.Game = class {
         if (ev.shard > 0) this._dropItem('shard', ev.x, cfg.GROUND_Y - 10, ev.shard);
         if (ev.boss) {
           this.meta.dragons++;
+          fx.bossKills = (fx.bossKills | 0) + 1;
           this._text(ev.x, ev.y - 50, 'NGỌC RỒNG +1', '#69f0ae', 18);
           this._gainSenzu(1, ev.x, ev.y - 70);          // boss rơi chắc chắn 1 đậu
           WD.Audio.bigKill();
           fx.shake = Math.max(fx.shake, 0.4);
-          // hạ Buu ở Wave 15 → màn Chiến thắng (1 lần, trước Endless)
-          if (fx.wave === 15 && !fx.endless && !fx.victory) this._victory();
+          // hạ Buu ở Wave 15 → Sinh tồn: thẳng Endless; Thường: màn Chiến thắng
+          if (fx.wave === 15 && !fx.endless && !fx.victory) {
+            if (this.meta.up.survival !== false) this._endless();
+            else this._victory();
+          }
           fx.pendingBuff = true;   // sau mỗi Boss → chọn 1 trong 3 Thẻ Buff
         } else {
+          if (['pterodactyl', 'celljr', 'android19', 'oozaru'].includes(ev.kind)) {
+            fx.eliteKills = (fx.eliteKills | 0) + 1;
+          }
           if (ev.kind === 'rr' && Math.random() < cfg.SENZU.dropChanceRR) {
             this._gainSenzu(1, ev.x, ev.y - 30);        // RR Robot ~15% rơi đậu
           }
@@ -1368,8 +1532,128 @@ WD.Game = class {
       const d = Math.hypot(dx, dy) || 1;
       vx = dx / d * cfg.BOLT.speed; vy = dy / d * cfg.BOLT.speed;
     } else { vy = -30; }
-    fx.bolts.push({ x: p.x, y: p.y, vx, vy, dmg, r: cfg.BOLT.r * rMul, life: 2, color, kb: 26, src: side === 0 ? 'goku' : 'zf' });
+    // v14: Renzoku — Goku bắn chùm 1→4 viên, tốc độ tăng theo cấp + Găng Tay
+    const isGoku = side === 0;
+    const rlv = isGoku ? this._wpLv('renzoku') : 0;
+    const W = cfg.WEAPONS.renzoku;
+    const n = isGoku && rlv > 0 ? W.bolts(rlv) : 1;
+    const spdMul = this._boltSpd() * (isGoku && rlv > 0 ? W.spdMul(rlv) : 1);
+    const dd = dmg * this._gearDmg();
+    for (let i = 0; i < n; i++) {
+      const spread = n > 1 ? (i - (n - 1) / 2) * 0.09 : 0;
+      const cs = Math.cos(spread), sn = Math.sin(spread);
+      fx.bolts.push({
+        x: p.x, y: p.y,
+        vx: (vx * cs - vy * sn) * spdMul, vy: (vx * sn + vy * cs) * spdMul,
+        dmg: dd, r: cfg.BOLT.r * rMul, life: 2, color, kb: 26,
+        src: isGoku ? 'goku' : 'zf', trail: [],
+      });
+    }
+    if (isGoku) { fx.goku.muzzle = 0.08; fx.goku.recoil = 0.14; }
     WD.Audio.blast();
+  }
+
+  // ---------- v14: 5 vũ khí phụ (tự động theo cooldown) ----------
+  _wpFireBase() {
+    const w = this.world;
+    const p = { x: 30, y: this.cfg.GROUND_Y - 140 };
+    const W = this.cfg.WEAPONS;
+    const dmgMul = this._gearDmg();
+    return { w, p, W, dmgMul };
+  }
+  _boltMk(x, y, vx, vy, dmg, r, color, extra) {
+    return Object.assign({
+      x, y, vx, vy, dmg, r, life: 1.6, color, kb: 30,
+      src: 'other', trail: [],
+    }, extra || {});
+  }
+  _fireLaser(lv) {
+    const { w, p, W } = this._wpFireBase();
+    // ưu tiên quái bay, sau đó quái cao nhất
+    let t = null, best = -1e9;
+    for (const m of w.monsters) {
+      if (m.state === 'dead') continue;
+      const score = (m.state === 'fly' ? 1e6 : 0) + (m.y - m.mH);
+      if (score > best) { best = score; t = m; }
+    }
+    if (!t) return;
+    const ty = t.y - t.mH * 0.5;
+    const dx = t.x - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+    const spd = 640;
+    this.fx.bolts.push(this._boltMk(p.x, p.y, dx / d * spd, dy / d * spd,
+      W.laser.dmg(lv) * this._gearDmg(), 4, '#00e5a0',
+      { pierceIds: new Set(), pierceLeft: 2, laser: true }));
+    WD.Audio.laser();
+  }
+  _fireSlash(lv) {
+    const { w, p, W } = this._wpFireBase();
+    const t = WD.Physics.topTarget(w);
+    if (!t) return;
+    const ty = t.y - t.mH * 0.5;
+    const spd = W.slash.speed;
+    this.fx.bolts.push(this._boltMk(p.x, p.y - 10, spd, (ty - (p.y - 10)) / 400 * 0.4,
+      W.slash.dmg(lv) * this._gearDmg(), W.slash.r, '#00d4ff',
+      { pierceIds: new Set(), pierceLeft: W.slash.pierce, slash: true }));
+    WD.Audio.slash();
+  }
+  _fireKienzan(lv) {
+    const { w, p, W } = this._wpFireBase();
+    const t = WD.Physics.topTarget(w);
+    if (!t) return;
+    const ty = t.y - t.mH * 0.5;
+    const dx = t.x - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+    const spd = W.kienzan.speed;
+    this.fx.bolts.push(this._boltMk(p.x, p.y, dx / d * spd, dy / d * spd,
+      W.kienzan.dmg(lv) * this._gearDmg(), 10, '#ffd54f',
+      { pierceIds: new Set(), pierceLeft: W.kienzan.pierce, disc: false, kienzan: true, spin: 0 }));
+    WD.Audio.disc();
+  }
+  _fireBazooka(lv) {
+    const { w, p, W } = this._wpFireBase();
+    const t = WD.Physics.topTarget(w);
+    if (!t) return;
+    const ty = t.y - t.mH * 0.5;
+    const dx = t.x - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+    const spd = W.bazooka.speed;
+    this.fx.bolts.push(this._boltMk(p.x, p.y - 6, dx / d * spd, dy / d * spd,
+      W.bazooka.dmg(lv) * this._gearDmg(), 8, '#ff7043',
+      { rocket: true, kb: 90 }));
+    WD.Audio.bazookaBoom();
+  }
+  _fireScatter(lv) {
+    const { w, p, W } = this._wpFireBase();
+    // chùm quạt xuống chân núi — phủ vùng đông quái nhất
+    let cx = 0, cn = 0;
+    for (const m of w.monsters) {
+      if (m.state === 'dead' || m.state === 'fly') continue;
+      cx += m.x; cn++;
+    }
+    if (!cn) return;
+    cx /= cn;
+    const n = W.scatter.n(lv), spread = 1.9;
+    for (let i = 0; i < n; i++) {
+      const ang = Math.PI / 2 + (i - (n - 1) / 2) * spread / Math.max(1, n - 1) * 2;
+      const spd = 720;
+      this.fx.bolts.push(this._boltMk(p.x, p.y, Math.cos(ang) * spd, Math.sin(ang) * spd,
+        W.scatter.dmg(lv) * this._gearDmg(), 4, '#ffb74d',
+        { scatter: true, life: 1.2 }));
+    }
+    WD.Audio.scatter();
+  }
+  _rocketBoom(bl, m) {
+    const w = this.world, fx = this.fx;
+    const cx = m ? m.x : bl.x, cy = m ? (m.y - m.mH * 0.5) : Math.min(bl.y, this.cfg.GROUND_Y - 30);
+    WD.Physics.aoeDamage(w, cx, cy, this.cfg.WEAPONS.bazooka.aoe(this._wpLv('bazooka')), bl.dmg * 0.6, { src: 'other', pierce: true });
+    // đẩy lùi cụm quái
+    for (const j of w.monsters) {
+      if (j.state === 'dead') continue;
+      if (Math.hypot(j.x - cx, j.y - cy) < 130 + this._wpLv('bazooka') * 10) {
+        j.pushR = 30; j.kbx = 0;
+      }
+    }
+    this._ring(cx, cy, 60); this._ring(cx, cy, 40);
+    WD.Audio.bazookaBoom();
+    bl.life = 0;
   }
 
   // hệ số CRIT — buff Chí Mạng Sát Thủ nâng ×1.8 → ×2.3
@@ -1605,6 +1889,7 @@ WD.Game = class {
       });
     }
   }
+  _ring(x, y, r) { this.fx.rings.push({ x, y, r: r || 24, t: 0, life: 0.35 }); }
   _spark(x, y, color) {
     const fx = this.fx;
     for (let i = 0; i < 4; i++) {
@@ -1626,10 +1911,20 @@ WD.Game = class {
     if (this.fx.gameOver) return;
     this.fx.gameOver = true;
     this._save();
+    // v14: quy đổi Đá Sức Mạnh theo wave / boss / tinh anh đã diệt
+    const earn = this.cfg.POWER.earn;
+    const pts = (this.fx.wave | 0) * earn.perWave
+      + (this.fx.bossKills | 0) * earn.perBoss
+      + (this.fx.eliteKills | 0) * earn.perElite;
+    this.meta.pwr = this.meta.pwr || { pts: 0 };
+    this.meta.pwr.pts = (this.meta.pwr.pts | 0) + pts;
+    this._save();
     WD.Audio.gameover();
+    const ds = this._dmgChart(), dps = ds.total > 0 ? ds.total / Math.max(1, this.world.time) : 0;
     this.hooks.onGameOver && this.hooks.onGameOver({
       wave: this.fx.wave, kills: this.fx.kills, gold: this.meta.gold,
       bestWave: this.meta.bestWave, endless: !!this.fx.endless, stats: this._dmgChart(),
+      pwrPts: pts, dps: Math.round(dps),
     });
   }
 
@@ -1651,7 +1946,12 @@ WD.Game = class {
     WD.Renderer.draw(ctx, this.world, this.fx, this._hudStateLite(), t);
   }
 
-  _hudStateLite() { return {}; }
+  _hudStateLite() {
+    return {
+      scouter: (this.meta.gear && this.meta.gear.scouter) | 0,
+      formIdx: this.meta.up ? this.meta.up.form : 0,
+    };
+  }
 };
 
 // helper nhỏ dùng trong _update

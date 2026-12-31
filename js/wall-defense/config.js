@@ -57,6 +57,54 @@ WD.Config = {
   },
   SHARD: { need: 7, oozaruMin: 2, oozaruMax: 3, celljr: 0.04 },
   PUAR:  { pickEvery: 2.5 },
+
+  // Đợt 6 (v14) — Kho Vũ Khí 6 món, Shop 2 tầng, Sinh tồn đến chết
+  WEAPONS: {
+    renzoku: { name: 'KI BLAST LIÊN HOÀN', icon: '🔫', desc: 'Đạn Goku: +số viên/chùm & tốc độ',
+      base: 120, max: 10, perLevel: l => Math.round(120 * Math.pow(l + 1, 1.35)),
+      bolts: l => 1 + Math.min(3, Math.floor(l / 3)), spdMul: l => 1 + l * 0.08 },
+    laser:   { name: 'SÚNG LASER', icon: '🩵', desc: 'Tia laser siêu tốc — ưu tiên quái bay',
+      base: 150, max: 10, perLevel: l => Math.round(150 * Math.pow(l + 1, 1.4)),
+      every: 0.7, dmg: l => 5 + l * 1.6, speed: 1700, r: 7 },
+    slash:   { name: 'TRĂNG KHUYẾT KI', icon: '🌙', desc: 'Lưỡi kiếm năng lượng xuyên 3-5 quái',
+      base: 220, max: 10, perLevel: l => Math.round(220 * Math.pow(l + 1, 1.45)),
+      every: 5.0, dmg: l => 26 + l * 9, pierce: 5, speed: 780, r: 34 },
+    kienzan: { name: 'ĐĨA CƯA NĂNG LƯỢNG', icon: '🌀', desc: 'Đĩa xoay xuyên giáp, bỏ qua ABSORB',
+      base: 260, max: 10, perLevel: l => Math.round(260 * Math.pow(l + 1, 1.45)),
+      every: 4.5, dmg: l => 30 + l * 10, pierce: 4, speed: 560, r: 22 },
+    bazooka: { name: 'TÊN LỬA HOI-POI', icon: '🚀', desc: 'Nổ lan AoE đẩy lùi cụm quái',
+      base: 300, max: 10, perLevel: l => Math.round(300 * Math.pow(l + 1, 1.5)),
+      every: 6.0, dmg: l => 60 + l * 22, aoe: l => 110 + l * 12, speed: 620 },
+    scatter: { name: 'CHƯỞNG QUẠT', icon: '✨', desc: 'Tỏa 3-7 tia nhỏ phủ chân tường',
+      base: 200, max: 10, perLevel: l => Math.round(200 * Math.pow(l + 1, 1.4)),
+      every: 3.5, dmg: l => 7 + l * 2.4, n: l => 3 + Math.min(4, Math.floor(l / 3)) },
+  },
+
+  // Tab 1 shop trong ván — trang bị (vàng), Lv 0→20
+  GEAR: {
+    glove:   { name: 'GĂNG TAY TỤ LỰC', icon: '🧤', desc: '+12% ATK mọi vũ khí & +6% tốc đạn / cấp',
+      base: 100, max: 20, perLevel: l => Math.round(100 * Math.pow(l + 1, 1.3)) },
+    scouter: { name: 'KÍNH SCOUTER', icon: '👓', desc: '+4% tỉ lệ CRIT & hiện điểm yếu / cấp',
+      base: 120, max: 20, perLevel: l => Math.round(120 * Math.pow(l + 1, 1.3)) },
+    armor:   { name: 'GIÁP GIA CỐ TƯỜNG', icon: '🛡️', desc: '+4 Max HP tường & +0.4 HP hồi sau wave / cấp',
+      base: 110, max: 20, perLevel: l => Math.round(110 * Math.pow(l + 1, 1.3)) },
+    core:    { name: 'LÕI KI NÉN', icon: '🔋', desc: '+10 Ki/s & -3% cooldown vũ khí / cấp',
+      base: 130, max: 20, perLevel: l => Math.round(130 * Math.pow(l + 1, 1.35)) },
+    radar:   { name: 'RAĐA SĂN ĐỒ', icon: '📡', desc: '+8% vàng rơi & +4% tỉ lệ rơi đồ / cấp',
+      base: 140, max: 20, perLevel: l => Math.round(140 * Math.pow(l + 1, 1.35)) },
+  },
+
+  // Tab 2 — nâng cấp vĩnh viễn bằng Đá Sức Mạnh (meta.pwr)
+  POWER: {
+    earn: { perWave: 2, perBoss: 6, perElite: 1 },   // công thức quy đổi khi chết
+    items: {
+      atk:    { name: 'SỨC MẠNH GỐC', icon: '⚔️', desc: '+8% sát thương mọi nguồn / cấp', cost: l => 3 + l * 2 },
+      gold:   { name: 'VÀNG GỐC', icon: '💰', desc: '+10% vàng rơi / cấp', cost: l => 3 + l * 2 },
+      wall:   { name: 'HP TƯỜNG GỐC', icon: '🧱', desc: '+5 Max HP tường / cấp', cost: l => 2 + l * 2 },
+      wep:    { name: 'VŨ KHÍ KHỞI ĐẦU', icon: '🔫', desc: '+1 Lv Renzoku & Laser khi vào trận / cấp (tối đa 5)', cost: l => 8 + l * 4, max: 5 },
+      luck:   { name: 'MAY MẮN RƠI ĐỒ', icon: '🍀', desc: '+6% tỉ lệ Capsule/Mảnh Ngọc / cấp', cost: l => 4 + l * 2 },
+    },
+  },
   NYOIBO: { every: 12, max: 3, pushR: 620, dmg: 10, base: 450, perLevel: l => Math.round(450 * Math.pow(l + 1, 1.5)) },
   OOZARU: { slamEvery: 4.5, radius: 280, pushR: 320 },
   // Thẻ Buff Roguelite sau mỗi Boss — áp dụng trong ván, reset khi chơi lại

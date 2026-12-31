@@ -34,6 +34,7 @@ WD.UI = {
         <span class="wd-pill">${this.ICONS.gold}<b id="wdGold">0</b></span>
         <span class="wd-pill">${this.ICONS.dragon}<b id="wdDragons">0</b></span>
         <span class="wd-pill" id="wdShards" title="Mảnh Ngọc Rồng — đủ 7 ghép thành 1 Ngọc Rồng">💠<b>0</b></span>
+        <span class="wd-pill" id="wdPwr" title="Đá Sức Mạnh — nâng cấp vĩnh viễn trong Cửa hàng">🔮<b>0</b></span>
         <span class="wd-pill" id="wdKills">☠ 0</span>
         <button class="wd-shenron hidden" id="wdShenron" title="Triệu hồi Rồng Thần — 7 Ngọc Rồng">🐉</button>
         <span class="wd-spacer"></span>
@@ -52,6 +53,17 @@ WD.UI = {
         <button class="wd-abil" id="wdKai" title="Kaioken ×2.5 — phím 3, tốn 1 HP tường">🔥<i id="wdKaiT"></i></button>
         <button class="wd-abil" id="wdSenzu" title="Đậu Thần Senzu — phím 4, +5 HP & reset chiêu">🫘<b id="wdSenzuN">×0</b></button>
         <button class="wd-abil wd-capsbtn" id="wdCaps" title="Phòng tuyến Capsule Corp — hàng rào điện & Pháo Ki mini">🛡</button>
+        <button class="wd-abil wd-weapbtn" id="wdWeap" title="Kho Vũ Khí — 6 loại vũ khí tự động">⚔</button>
+        <button class="wd-abil wd-shopbtn" id="wdShop" title="Cửa hàng — trang bị trong ván & nâng cấp vĩnh viễn">🛒</button>
+        <span class="wd-caps" id="wdWeapBox" hidden></span>
+        <span class="wd-caps wd-shopbox" id="wdShopBox" hidden>
+          <span class="wd-shoptabs">
+            <button class="wd-shoptab on" id="wdTabGear" data-tab="gear">🎒 TRANG BỊ</button>
+            <button class="wd-shoptab" id="wdTabPwr" data-tab="pwr">🔮 VĨNH VIỄN</button>
+          </span>
+          <label class="wd-surv"><input type="checkbox" id="wdSurvival" checked> ⚔ Sinh tồn đến chết</label>
+          <span class="wd-shoplist" id="wdShopList"></span>
+        </span>
         <span class="wd-caps" id="wdCapsBox" hidden>
           <button class="wd-cap" id="wdFence" title="Hàng rào điện: quái sát chân tường chậm 35% + giật điện">⚡<i id="wdFenceT"></i></button>
           <button class="wd-cap" id="wdCannon" title="Pháo Ki mini: tự xoay quét chân núi quái">🔫<i id="wdCannonT"></i></button>
@@ -128,6 +140,10 @@ WD.UI = {
       caps: $('wdCaps'), capsBox: $('wdCapsBox'), fence: $('wdFence'), fenceT: $('wdFenceT'),
       cannon: $('wdCannon'), cannonT: $('wdCannonT'),
       nyoibo: $('wdNyoibo'), nyoiboT: $('wdNyoiboT'),
+      weap: $('wdWeap'), weapBox: $('wdWeapBox'),
+      shop: $('wdShop'), shopBox: $('wdShopBox'), shopList: $('wdShopList'),
+      tabGear: $('wdTabGear'), tabPwr: $('wdTabPwr'), survival: $('wdSurvival'),
+      pwr: $('wdPwr'),
       shards: $('wdShards'),
       buffOv: $('wdBuffOv'), buffRow: $('wdBuffRow'),
       shenron: $('wdShenron'), auto: $('wdAuto'),
@@ -155,6 +171,30 @@ WD.UI = {
     e.fence.onclick = () => { if (g() && g().buyCapsule('fence')) WD.Audio.click(); };
     e.cannon.onclick = () => { if (g() && g().buyCapsule('cannon')) WD.Audio.click(); };
     e.nyoibo.onclick = () => { if (g() && g().buyCapsule('nyoibo')) WD.Audio.click(); };
+    const closeAll = () => {
+      [e.capsBox, e.weapBox, e.shopBox].forEach(b => b.hidden = true);
+      [e.caps, e.weap, e.shop].forEach(b => b.classList.remove('on'));
+    };
+    e.weap.onclick = () => {
+      const box = e.weapBox;
+      const open = box.hidden;
+      closeAll();
+      box.hidden = !open;
+      e.weap.classList.toggle('on', open);
+      WD.Audio.click();
+    };
+    e.shop.onclick = () => {
+      const box = e.shopBox;
+      const open = box.hidden;
+      closeAll();
+      box.hidden = !open;
+      e.shop.classList.toggle('on', open);
+      WD.Audio.click();
+      if (open) this._renderShop(g());
+    };
+    e.tabGear.onclick = () => { this._shopTab('gear'); WD.Audio.click(); };
+    e.tabPwr.onclick = () => { this._shopTab('pwr'); WD.Audio.click(); };
+    e.survival.onchange = () => { if (g()) g().setSurvival(e.survival.checked); };
     e.auto.onclick = (ev) => {
       ev.stopPropagation();
       if (!g()) return;
@@ -371,6 +411,64 @@ WD.UI = {
     e.buffOv.classList.remove('hidden');
   },
 
+  // ---------- v14: Kho Vũ Khí & Cửa hàng ----------
+  _shopTab(tab) {
+    this._shopCur = tab;
+    this.els.tabGear.classList.toggle('on', tab === 'gear');
+    this.els.tabPwr.classList.toggle('on', tab === 'pwr');
+    this._renderShop(this.game);
+  },
+  _renderShop(g) {
+    const e = this.els;
+    if (!g || !e.shopList) return;
+    if (this._shopCur !== 'pwr') this._shopCur = 'gear';
+    if (e.survival) e.survival.checked = g.meta.up.survival !== false;
+    e.shopList.innerHTML = '';
+    const mk = (icon, name, lvTxt, desc, costTxt, afford, maxed, onclick) => {
+      const b = document.createElement('button');
+      b.className = 'wd-shopitem' + (maxed ? ' maxed' : afford ? ' afford' : '');
+      b.innerHTML = `<b>${icon} ${name}</b><i>${lvTxt}</i><span>${desc}</span><em>${costTxt}</em>`;
+      b.onclick = () => { if (onclick()) WD.Audio.click(); };
+      e.shopList.appendChild(b);
+    };
+    const s = g._hudState();
+    if (this._shopCur === 'gear') {
+      for (const it of s.gear) {
+        mk(it.kind === 'glove' ? '🧤' : it.kind === 'scouter' ? '👓' : it.kind === 'armor' ? '🛡️' : it.kind === 'core' ? '🔋' : '📡',
+          it.name, `Lv.${it.lv}/${it.max}`, it.desc,
+          it.cost == null ? 'MAX' : '🪙' + it.cost,
+          it.cost != null && s.gold >= it.cost, it.cost == null,
+          () => g.buyGear(it.kind));
+      }
+    } else {
+      for (const it of s.pwr.items) {
+        mk(it.kind === 'atk' ? '⚔️' : it.kind === 'gold' ? '💰' : it.kind === 'wall' ? '🧱' : it.kind === 'wep' ? '🔫' : '🍀',
+          it.name, `Lv.${it.lv}/${it.max}`, it.desc,
+          it.cost == null ? 'MAX' : '🔮' + it.cost,
+          it.cost != null && s.pwr.pts >= it.cost, it.cost == null,
+          () => g.buyPower(it.kind));
+      }
+    }
+  },
+  // render danh sách vũ khí trong popover ⚔
+  _renderWeap(s) {
+    const e = this.els;
+    if (!e.weapBox) return;
+    let html = '';
+    for (const w of s.wp) {
+      const off = w.lv <= 0;
+      html += `<button class="wd-weapitem${off ? '' : ' on'}" data-wp="${w.kind}">` +
+        `<b>${w.name}</b><i>Lv.${w.lv}/${w.max}</i>` +
+        `<em>${w.cost == null ? 'MAX' : '🪙' + w.cost}</em></button>`;
+    }
+    e.weapBox.innerHTML = html;
+    e.weapBox.querySelectorAll('.wd-weapitem').forEach(b => {
+      b.onclick = () => {
+        if (this.game && this.game.buyWeapon(b.dataset.wp)) WD.Audio.click();
+      };
+    });
+  },
+
   _chartHTML(rows) {
     if (!rows || !rows.length) return '<div class="wd-chart-empty">Chưa có dữ liệu sát thương</div>';
     return rows.map(r =>
@@ -495,6 +593,11 @@ WD.UI = {
       e.nyoibo.classList.toggle('on', s.capsule.nyoibo.lv > 0);
     }
 
+    // v14: pill Đá Sức Mạnh + popover vũ khí + shop (chỉ re-render khi mở)
+    if (e.pwr && s.pwr) e.pwr.innerHTML = '🔮<b>' + s.pwr.pts + '</b>';
+    if (!e.weapBox.hidden) this._renderWeap(s);
+    if (!e.shopBox.hidden) this._renderShop(this.game);
+
     // banner wave chỉ vẽ trên canvas (renderer) — không nhân đôi DOM
   },
 
@@ -507,7 +610,8 @@ WD.UI = {
     document.getElementById('wdOverTitle').textContent = 'THÀNH BỊ THỦNG!';
     document.getElementById('wdOverStats').innerHTML =
       `Wave <b>${r.wave}</b> · Hạ <b>${r.kills}</b> quái · Vàng <b>${r.gold}</b><br>` +
-      `Kỷ lục: Wave ${r.bestWave}` + (r.endless ? ' · <b style="color:#ff9be0">ENDLESS</b>' : '');
+      `Kỷ lục: Wave ${r.bestWave}` + (r.endless ? ' · <b style="color:#ff9be0">ENDLESS</b>' : '') +
+      (r.pwrPts ? `<br>🔮 Đá Sức Mạnh: <b>+${r.pwrPts}</b> · DPS TB: <b>${r.dps}</b>` : '');
     if (this.els.overChart) this.els.overChart.innerHTML = this._chartHTML(r.stats);
     e.overOv.classList.remove('hidden');
     this.game.pause();
