@@ -1943,7 +1943,12 @@ WD.Game = class {
       const sh = this.fx.shake * 8;
       ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     }
-    WD.Renderer.draw(ctx, this.world, this.fx, this._hudStateLite(), t);
+    // v15: guard — 1 lỗi render không được giết cả vòng lặp / làm mất entity
+    try {
+      WD.Renderer.draw(ctx, this.world, this.fx, this._hudStateLite(), t);
+    } catch (err) {
+      if (!this._renderErr) { this._renderErr = true; console.error('[WD render]', err); }
+    }
   }
 
   _hudStateLite() {

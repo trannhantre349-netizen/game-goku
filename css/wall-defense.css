@@ -100,6 +100,7 @@
 
 /* ---------- status bar ---------- */
 .wd-status {
+  position: relative;
   padding: 6px 10px 2px;
   background: #0d1330;
 }
@@ -167,8 +168,8 @@
 
 /* v14: popover Kho Vũ Khí & Cửa hàng */
 .wd-weapbtn.on, .wd-shopbtn.on { border-color: #ffd54f; color: #ffd54f; }
-.wd-shopbox { position: absolute; right: 0; bottom: 34px; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; min-width: 300px; max-width: 340px; background: rgba(8, 12, 26, 0.96); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 30; }
-#wdWeapBox { position: absolute; right: 0; bottom: 34px; flex-direction: column; gap: 4px; padding: 6px; background: rgba(8, 12, 26, 0.96); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 30; min-width: 240px; }
+.wd-shopbox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; min-width: 300px; max-width: 340px; max-height: 56vh; overflow-y: auto; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
+#wdWeapBox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; gap: 4px; padding: 6px; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; min-width: 240px; max-width: 300px; max-height: 56vh; overflow-y: auto; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
 .wd-weapitem, .wd-shopitem {
   display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto;
   text-align: left; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;
@@ -185,7 +186,7 @@
 .wd-shoptab { flex: 1; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #fff; border-radius: 6px; padding: 4px 2px; font-size: 10px; font-weight: 800; cursor: pointer; }
 .wd-shoptab.on { border-color: #ffd54f; color: #ffd54f; }
 .wd-surv { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #ffd54f; cursor: pointer; padding: 2px 4px; }
-.wd-shoplist { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
+.wd-shoplist { display: flex; flex-direction: column; gap: 4px; max-height: 38vh; overflow-y: auto; }
 
 /* Đợt 4: Shenron / Auto / chart */
 .wd-shenron {

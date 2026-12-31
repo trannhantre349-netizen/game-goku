@@ -40,7 +40,7 @@ WD.Renderer = {
     this._ground(ctx, W, cfg.GROUND_Y, zone);
     this._wall(ctx, world, wallTopY, t);
     this._mountain(ctx, world, t);
-    this._monsters(ctx, world, t, s);
+    this._monsters(ctx, world, t, ui);
     this._items(ctx, fx, t);
     this._puar(ctx, fx, t);
     this._nyoiboFx(ctx, fx, t, wallTopY);
@@ -49,7 +49,7 @@ WD.Renderer = {
     this._sbc(ctx, fx, t);
     this._clash(ctx, world, fx, wallTopY, t);
     this._rings(ctx, fx);
-    this._bolts(ctx, fx, t, s);
+    this._bolts(ctx, fx, t, ui);
     this._fenceFx(ctx, world, t);
     this._bomb(ctx, fx, t);
     this._particles(ctx, fx);
@@ -407,6 +407,7 @@ WD.Renderer = {
   },
 
   _monsters(ctx, world, t, s) {
+    const cfg = world.cfg || WD.Config;
     const scouter = s && s.scouter > 0;
     const sorted = world.monsters.filter(m => m.state !== 'dead')
       .sort((a, b) => b.y - a.y);   // thấp vẽ trước, cao vẽ sau

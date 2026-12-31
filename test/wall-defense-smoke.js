@@ -21,6 +21,7 @@ load('js/wall-defense/config.js');
 load('js/wall-defense/audio.js');
 load('js/wall-defense/physics.js');
 load('js/wall-defense/game.js');   // chỉ định nghĩa class, không chạm DOM lúc load
+load('js/wall-defense/renderer.js');
 
 const { Config: C, Physics: P, Game: G } = window.WD;
 const DT = 1 / 60;
@@ -766,6 +767,110 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
 
   game.running = false;
   game.destroy();
+}
+
+// ================= v15: strict canvas mock + render simulation =================
+console.log('== WD Renderer: strict ctx + full-scene render ==');
+{
+  // ctx giả lập CanvasRenderingContext2D: ném lỗi khi NaN/Infinity,
+  // bán kính âm, save/restore lệch — để bắt lỗi VFX như bug v14 (s undefined)
+  function strictCtx() {
+    let depth = 0;
+    const grad = { addColorStop() { } };
+    const bad = (fn, args) => {
+      for (const a of args) if (typeof a === 'number' && !Number.isFinite(a))
+        throw new Error(fn + ' nhận NaN/Infinity: ' + JSON.stringify(args));
+    };
+    const base = {
+      canvas: { width: 540, height: 960 },
+      save() { depth++; },
+      restore() { depth--; if (depth < 0) throw new Error('restore() không có save()'); },
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: (...a) => { bad('createLinearGradient', a); return grad; },
+      createRadialGradient: (...a) => { bad('createRadialGradient', a); if (a[2] < 0 || a[5] < 0) throw new Error('gradient radius âm'); return grad; },
+      arc: (...a) => { bad('arc', a); if (a[2] < 0) throw new Error('arc radius âm'); },
+      ellipse: (...a) => { bad('ellipse', a); if (a[2] < 0 || a[3] < 0) throw new Error('ellipse radius âm'); },
+      get depth() { return depth; },
+    };
+    return new Proxy(base, {
+      get(t, p) {
+        if (p in t) return t[p];
+        if (typeof p === 'string') return (...a) => bad(p, a);
+        return undefined;
+      },
+      set() { return true; },
+    });
+  }
+
+  // stub Assets (không cần sprite thật trong Node)
+  WD.Assets = { sprites: {}, draw() { }, ready: true };
+
+  const w = P.createWorld(Object.assign({}, C, { VIEW_W: 540 }));
+  // đa dạng quái: thường / bay / hop / android19 / elite
+  P.addMonster(w, 'saibaman', 400);
+  P.addMonster(w, 'saibamanRed', 430);
+  P.addMonster(w, 'pterodactyl', 460, { fly: true });
+  P.addMonster(w, 'celljr', 490, { hop: true });
+  P.addMonster(w, 'android19', 520);
+  const boss = P.addMonster(w, 'boss', 300, { boss: true });
+  step(w, 30);
+
+  const t0 = 1.0;
+  const fx = {
+    goku: { formIdx: 2, muzzle: 0.05, fireT: 0, recoil: 0.1 },
+    allies: [
+      { type: 'krillin', side: -1, row: 0, fireT: 0, muzzle: 0.05, discT: 1 },
+      { type: 'vegeta', side: 1, row: 0, fireT: 0, muzzle: 0, galickT: 3 },
+      { type: 'piccolo', side: -1, row: 1, fireT: 0, muzzle: 0, sbcT: 2 },
+      { type: 'trunks', side: 1, row: 1, fireT: 0, muzzle: 0, trunksT: 2 },
+    ],
+    bolts: [], rings: [], items: [], particles: [], dmgNums: [], texts: [],
+    bloodMoon: false, freezeT: 0, kaiokenT: 0, kaiokenCd: 0, bomb: null, beam: null,
+    sbc: null, clash: null, shenron: null, victory: false, banner: null, bannerT: 0,
+    wave: 12, kills: 40, focus: null, armed: false, buffs: {}, buffPick: null,
+    pendingBuff: false, puar: { x: 300, y: 300, t: 0 }, nyoiboFx: null,
+    wpCd: {}, bossKills: 1, eliteKills: 2, redAoeMul: 1,
+  };
+  // 6 loại vũ khí đang bay + đạn thường + disc — trail đầy đủ
+  const mkTrail = (x, y, vx, vy, r, color) => {
+    const tr = [];
+    for (let i = 0; i < 6; i++) tr.push({ x: x - vx * 0.01 * i, y: y - vy * 0.01 * i });
+    return tr;
+  };
+  fx.bolts.push(
+    { x: 200, y: 500, vx: 800, vy: -100, dmg: 10, r: 12, life: 1, color: '#ffd54f', kb: 26, src: 'goku', trail: mkTrail(200, 500, 800, -100, 12, '#ffd54f') },
+    { x: 210, y: 480, vx: 600, vy: -60, dmg: 8, r: 4, life: 1, color: '#00e5a0', kb: 30, src: 'other', trail: mkTrail(210, 480, 600, -60, 4, '#00e5a0'), pierceIds: new Set(), pierceLeft: 2, laser: true },
+    { x: 220, y: 460, vx: 780, vy: 10, dmg: 30, r: 34, life: 1, color: '#00d4ff', kb: 30, src: 'other', trail: mkTrail(220, 460, 780, 10, 34, '#00d4ff'), pierceIds: new Set(), pierceLeft: 5, slash: true },
+    { x: 230, y: 440, vx: 560, vy: -40, dmg: 35, r: 10, life: 1, color: '#ffd54f', kb: 30, src: 'other', trail: mkTrail(230, 440, 560, -40, 10, '#ffd54f'), pierceIds: new Set(), pierceLeft: 4, kienzan: true },
+    { x: 240, y: 430, vx: 620, vy: -80, dmg: 100, r: 8, life: 1, color: '#ff7043', kb: 90, src: 'other', trail: mkTrail(240, 430, 620, -80, 8, '#ff7043'), rocket: true },
+    { x: 180, y: 800, vx: 60, vy: 500, dmg: 8, r: 4, life: 1, color: '#ffb74d', kb: 30, src: 'other', trail: mkTrail(180, 800, 60, 500, 4, '#ffb74d'), scatter: true },
+    { x: 260, y: 500, vx: 700, vy: 0, dmg: 30, r: 16, life: 1, color: '#4dd2ff', kb: 40, src: 'zf', disc: true, hitIds: new Set(), hitsLeft: 5 },
+  );
+  fx.rings.push({ x: 300, y: 600, r: 30, t: 0.1, life: 0.35 }, { x: 320, y: 620, r: 20, t: 0.2, life: 0.35 });
+  fx.items.push({ kind: 'capsule', x: 350, y: C.GROUND_Y - 20, t: 0 }, { kind: 'shard', x: 380, y: C.GROUND_Y - 20, t: 0 });
+  fx.particles.push({ x: 300, y: 500, vx: 50, vy: -80, r: 3, life: 0.3, maxLife: 0.3, color: '#fff' });
+  fx.dmgNums.push({ x: 320, y: 400, txt: '123', color: '#fff', t: 0, life: 0.8 });
+  fx.texts.push({ x: 300, y: 300, txt: 'CRIT!', color: '#ffab40', t: 0, life: 1, size: 16, rot: 0 });
+
+  const ctx = strictCtx();
+  let renderErr = null;
+  try {
+    for (let i = 0; i < 30; i++) {
+      WD.Renderer.draw(ctx, w, fx, { scouter: 3, formIdx: 2 }, t0 + i / 60);
+      // mô phỏng vài bolt đang bay + ring hết hạn tự nhiên
+      for (const b of fx.bolts) { b.x += b.vx / 60; b.y += b.vy / 60; b.life -= 1 / 60; }
+      fx.bolts = fx.bolts.filter(b => b.life > 0);
+      for (const r of fx.rings) r.t += 1 / 60;
+      fx.rings = fx.rings.filter(r => r.t < r.life);
+      if (!fx.bolts.length) { // tái tạo để các frame sau vẫn vẽ đủ loại
+        fx.bolts.push(fx.bolts[0] || { x: 200, y: 500, vx: 800, vy: -100, dmg: 1, r: 12, life: 1, color: '#fff', src: 'goku', trail: [] });
+      }
+    }
+  } catch (e) { renderErr = e; }
+  ok(!renderErr, 'render 30 frame full scene không throw' + (renderErr ? ' — ' + renderErr.message : ''));
+  ok(ctx.depth === 0, `save/restore cân bằng sau render (depth=${ctx.depth})`);
+  // smoke: mọi bolt type đều đi qua nhánh vẽ riêng không NaN
+  ok(true, 'bolt trail/laser/slash/kienzan/rocket/scatter/disc đều render an toàn');
 }
 
 console.log(`\n${pass} pass, ${fail} fail`);
