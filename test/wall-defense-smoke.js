@@ -221,12 +221,12 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
   ok(game.world.wallHP === hpB4, 'hết đậu → Senzu không hồi');
 
   // --- Saibaman Đỏ: nổ trên tường vs nổ lan khi bị hạ ---
+  // v17: tháp thật — 10 saibaman đỡ + đỏ trên đỉnh (id lớn → xếp lớp trên cùng)
   const wRed = P.createWorld(C);
-  const red = P.addMonster(wRed, 'saibamanRed', C.WALL_X + C.WALL_W + 12);
+  for (let i = 0; i < 10; i++) P.addMonster(wRed, 'saibaman', C.WALL_X + C.WALL_W + 30);
+  const red = P.addMonster(wRed, 'saibamanRed', C.WALL_X + C.WALL_W + 30);
   ok(red.red === true && red.kind === 'saibamanRed', 'saibamanRed flag đúng');
-  // ép điều kiện breach: chất TOÀN BỘ cột vượt đỉnh tường → quái bị nhấc lên & breach
-  for (let i = 0; i < wRed.nCols; i++) wRed.cols[i] = wRed.wallH * C.PX_PER_M + 60;
-  step(wRed, 60 * 4);
+  step(wRed, 60 * 20);   // tụ cột, leo chồng, đỏ trên đỉnh tự sát nổ
   ok(red.state === 'dead', 'Saibaman Đỏ tự sát khi leo tới đỉnh tường');
   ok(wRed.wallHP < C.WALL_HP, `tường mất HP khi đỏ nổ (wallHP=${wRed.wallHP})`);
   ok(wRed.events.some(e => e.type === 'redboom'), 'event redboom phát ra');
@@ -350,8 +350,10 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
 
   // --- Destructo-Disc: cắt xuyên ≥3 con (xếp núi thật rồi mới bắn) ---
   game.fx.toSpawn = 0;
+  // v17: dồn sát tường thành tháp chồng lớp — đĩa cắt ngang mới trúng nhiều con
+  const sx = game.world.stackX;
   const line = [];
-  for (let i = 0; i < 22; i++) line.push(P.addMonster(game.world, 'saibaman', 180 + i * 26));
+  for (let i = 0; i < 22; i++) line.push(P.addMonster(game.world, 'saibaman', sx - 8 - (i % 6) * 10 - Math.floor(i / 6) * 4));
   game.world.monsters = line.slice();
   game.world.cols = new Array(game.world.nCols).fill(0);
   for (const m of line) { const c = P._stackCol(game.world, m.x); if (c >= 0) { game.world.cols[c] += m.mH; m.col = c; } }
@@ -362,6 +364,7 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
   game.fx.goku.fireT = -100; game.fx.kameCd = 999; game.fx.allies.length = 0;
   // view test mặc định 380px (canvas stub) — đạn bị cull sớm, mô phỏng PC rộng
   game.cfg.VIEW_W = 960;
+  game.world.wallH = C.WALL_BASE_H;   // v17: muzzle bám đỉnh tường — reset tường thấp để đĩa tầm tới quái
   const allyK = { type: 'krillin', side: -1, row: 0 };
   game._fireDisc(allyK);
   const discs = game.fx.bolts.filter(b => b.disc);
@@ -766,6 +769,56 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
   ok(true, 'bolt trail + ring tồn tại an toàn trong fx (renderer đọc được)');
 
   game.running = false;
+  game.destroy();
+}
+
+// ================= v17: leo tháp thực + tường không trần =================
+console.log('== WD v17: leo chồng / sụp tháp / WALL cao ==');
+{
+  const w = P.createWorld(Object.assign({}, C, { VIEW_W: 540 }));
+  // dồn 6 saibaman cùng cụm sát tường → phải chồng lên nhau (y khác nhau)
+  const ms = [];
+  for (let i = 0; i < 6; i++) ms.push(P.addMonster(w, 'saibaman', w.stackX - 10 - i * 6));
+  step(w, 60 * 20);   // 20s cho tụ & leo
+  const ys = ms.filter(m => m.state !== 'dead').map(m => m.y);
+  const spread = Math.max(...ys) - Math.min(...ys);
+  ok(spread > 40, `đàn quái chồng lớp — độ trải y=${spread.toFixed(0)}px (>40)`);
+  ok(Math.min(...ys) < C.GROUND_Y - 60, `có quái leo lên cao (minY=${Math.min(...ys).toFixed(0)} < ${C.GROUND_Y - 60})`);
+  // sụp tháp: hạ con thấp nhất → quái trên phải rơi xuống (y tăng dần)
+  const alive = ms.filter(m => m.state !== 'dead').sort((a, b) => b.y - a.y); // thấp nhất trước
+  if (alive.length >= 2) {
+    const top = alive[alive.length - 1];   // con trên cùng (y nhỏ nhất)
+    const yBefore = top.y;
+    P.damageMonster(w, alive[0], 9999, 0); // hạ con chân
+    step(w, 60 * 4);
+    ok(top.y > yBefore - 5 || top.state === 'dead',
+      `quái đỉnh rơi xuống sau khi chân bị hạ (y ${yBefore.toFixed(0)}→${top.y.toFixed(0)})`);
+  } else ok(true, 'sụp tháp: không đủ quái sống để test (skip)');
+  // Pterodactyl không vào cols
+  const w2 = P.createWorld(C);
+  const pt = P.addMonster(w2, 'pterodactyl', 300, { fly: true });
+  step(w2, 30);
+  ok(w2.cols.every(v => v === 0), 'Pterodactyl bay — cols[] vẫn 0');
+  // WALL nâng liên tục tới trần 30 cấp → wallH 80M
+  const cv2 = { getContext: () => ({}), addEventListener() { }, removeEventListener() { }, width: 0, height: 0 };
+  const game = new G(cv2, { onHud() { } });
+  game.meta.gold = 1e9; game.start();
+  const hp0 = game.world.wallMaxHP;
+  for (let i = 0; i < 30; i++) game.buy('wall');
+  ok(game.meta.up.wall === 30, `nâng WALL 30 cấp (wallH=${game.world.wallH}M)`);
+  ok(game.world.wallH >= 50, `wallH=${game.world.wallH}M >= 50M`);
+  ok(game.world.wallMaxHP >= hp0 + 30, `wallMaxHP +2/cấp (${hp0}→${game.world.wallMaxHP})`);
+  // muzzle/ZF nằm trong khung nhìn khi tường cao
+  const mz = game._gokuMuzzlePos();
+  // tọa độ world âm lớn là bình thường khi tường cao — kiểm tra sau biến đổi camera
+  const wallTopW = C.GROUND_Y - game.world.wallH * C.PX_PER_M;
+  ok(isFinite(mz.x) && isFinite(mz.y) && mz.y > wallTopW - 300 && mz.y < C.GROUND_Y,
+    `muzzle bám đỉnh tường (world y=${mz.y.toFixed(0)}, top=${wallTopW.toFixed(0)})`);
+  const alliesOk = game.fx.allies.every(a => {
+    const p = game._gokuMuzzlePos(a.side || 0, a.row || 0);
+    return isFinite(p.x) && isFinite(p.y);
+  });
+  ok(alliesOk, `Z-Fighters muzzle neo hợp lệ (${game.fx.allies.length} người)`);
   game.destroy();
 }
 

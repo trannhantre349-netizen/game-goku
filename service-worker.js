@@ -1,5 +1,5 @@
 // service-worker.js — basic offline cache for GitHub Pages / static hosting
-const CACHE = 'goku-chibi-v15';
+const CACHE = 'goku-chibi-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -41,7 +41,7 @@ const ASSETS = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))).catch(() => {})).then(() => self.skipWaiting())
   );
 });
 

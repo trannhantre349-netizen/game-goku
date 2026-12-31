@@ -93,4 +93,6 @@ WD.Audio = {
   scatter()   { for (let i = 0; i < 4; i++) this.tone(700 + i * 160, 300, 0.06, 'square', 0.04, i * 0.03); },
   shopBuy()   { this.tone(988, 988, 0.07, 'square', 0.07); this.tone(1319, 1319, 0.12, 'square', 0.07, 0.06); },
   powerCrystal(){ [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, f, 0.14, 'sine', 0.08, i * 0.07)); },
+  // v17
+  wallUp()    { this.noise(0.4, 0.2, 500); this.tone(140, 320, 0.35, 'square', 0.1); this.tone(660, 660, 0.1, 'square', 0.06, 0.3); },
 };

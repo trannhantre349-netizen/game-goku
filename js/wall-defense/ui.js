@@ -513,9 +513,10 @@ WD.UI = {
     e.ki.textContent = `Saiyan Defense: ${s.kiPerSec} Ki/s`;
 
     // cards
-    e.wallV.textContent = `${s.wallH.toFixed(1)}M → ${(s.wallH + 2.5).toFixed(1)}M`;
-    e.wallC.textContent = this._costTxt(s.up.wall < 8 ? WD.Config.COSTS.wallPerLevel(s.up.wall) : null);
-    e.cardWall.classList.toggle('afford', s.gold >= WD.Config.COSTS.wallPerLevel(s.up.wall) && s.up.wall < 8);
+    const wallMaxLv = WD.Config.WALL_MAX_LV || 30;
+    e.wallV.textContent = `${Math.round(s.wallH)}M → ${Math.round(s.wallH + 2.5)}M · +2HP`;
+    e.wallC.textContent = this._costTxt(s.up.wall < wallMaxLv ? WD.Config.COSTS.wallPerLevel(s.up.wall) : null);
+    e.cardWall.classList.toggle('afford', s.gold >= WD.Config.COSTS.wallPerLevel(s.up.wall) && s.up.wall < wallMaxLv);
 
     e.gokuV.textContent = `${s.form.name} · Lv.${s.up.form}`;
     e.gokuS.textContent = s.form.next === 'MAX' ? 'Dạng tối thượng' : `Next: ${s.form.next}`;

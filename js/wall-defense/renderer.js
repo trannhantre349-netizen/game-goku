@@ -22,7 +22,7 @@ WD.Renderer = {
 
     // ---- camera zoom: tường 5m ≈ 44% chiều cao; càng cao càng zoom out (floor 0.66) ----
     const wallPx = world.wallH * cfg.PX_PER_M;
-    const targetZ = Math.max(0.52, Math.min(1.1, (cfg.VIEW_H * 0.45) / wallPx));
+    const targetZ = Math.max(0.12, Math.min(1.1, (cfg.VIEW_H * 0.45) / wallPx));
     this.zoom += (targetZ - this.zoom) * 0.06;
     const z = this.zoom;
     ctx.imageSmoothingEnabled = true;
@@ -41,6 +41,7 @@ WD.Renderer = {
     this._wall(ctx, world, wallTopY, t);
     this._mountain(ctx, world, t);
     this._monsters(ctx, world, t, ui);
+    this._wallUpFx(ctx, fx, t, wallTopY);
     this._items(ctx, fx, t);
     this._puar(ctx, fx, t);
     this._nyoiboFx(ctx, fx, t, wallTopY);
@@ -62,6 +63,9 @@ WD.Renderer = {
     this._shenron(ctx, W, H, fx, t);
 
     ctx.restore();
+
+    // v17: cảnh báo quái sát đỉnh — vẽ ở screen-space (không bị zoom)
+    this._dangerWarn(ctx, world, t);
 
     // vignette + viền màn hình (không zoom)
     const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.75);
@@ -330,12 +334,14 @@ WD.Renderer = {
     ctx.font = '900 17px sans-serif';
     ctx.textAlign = 'left';
     const wallPx = gy - topY;
-    for (let m = 2.5; m * cfg.PX_PER_M < wallPx - 30; m += 2.5) {
+    // v17: vạch mét tự giãn bước khi tường quá cao — chữ không chồng chéo
+    const stepM = Math.max(2.5, Math.ceil((world.wallH / 14) / 2.5) * 2.5);
+    for (let m = stepM; m * cfg.PX_PER_M < wallPx - 30; m += stepM) {
       const yy = gy - m * cfg.PX_PER_M;
       ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(x + 8, yy); ctx.lineTo(x + 26, yy); ctx.stroke();
-      const label = (m % 5 === 0 ? m : m) + 'M';
+      const label = (m % (stepM * 2) === 0 ? m : m) + 'M';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(8,10,20,0.9)';
       ctx.strokeText(label, x + 32, yy + 6);
@@ -377,32 +383,113 @@ WD.Renderer = {
     const cfg = world.cfg;
     const c = world.cols, n = world.nCols;
     if (!n) return;
+    // v16: chỉ vẽ "núi đất" khi quái chồng ≥ ~1.2 lớp — 1 hàng đơn không phồng mảng nâu
+    let maxC = 0;
+    for (let i = 0; i < n; i++) if (c[i] > maxC) maxC = c[i];
+    if (maxC < 100) return;
     ctx.save();
-    // mặt núi quái — fill mượt theo đỉnh cột
+    // v17: thân núi chỉ là "bóng tối lấp kẽ hở" — đỉnh mỗi cột thấp hơn ~1 thân quái
+    // để không bao giờ nhô trên lớp sprite đang leo
     ctx.beginPath();
     ctx.moveTo(world.colX0 - cfg.COL_W, cfg.GROUND_Y + 4);
     for (let i = 0; i < n; i++) {
       const x = world.colX0 + i * cfg.COL_W + cfg.COL_W / 2;
-      const y = cfg.GROUND_Y - c[i];
+      const ch = Math.max(0, c[i] - 85);           // chừa 1 lớp đầu cho sprite quái
+      const y = cfg.GROUND_Y - ch;
       if (i === 0) ctx.lineTo(x, y);
       else {
         const px = world.colX0 + (i - 1) * cfg.COL_W + cfg.COL_W / 2;
-        const py = cfg.GROUND_Y - c[i - 1];
+        const pch = Math.max(0, c[i - 1] - 85);
+        const py = cfg.GROUND_Y - pch;
         ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
       }
     }
-    ctx.lineTo(world.colX1 + cfg.COL_W, cfg.GROUND_Y - c[n - 1]);
     ctx.lineTo(world.colX1 + cfg.COL_W, cfg.GROUND_Y + 4);
     ctx.closePath();
-    const g = ctx.createLinearGradient(0, cfg.GROUND_Y - 300, 0, cfg.GROUND_Y);
-    g.addColorStop(0, WD.Config.COLORS.mountainTop);
-    g.addColorStop(1, WD.Config.COLORS.mountain);
+    // v16: tối bán trong suốt hòa tông quái — không còn mảng nâu bùn đặc
+    const g = ctx.createLinearGradient(0, cfg.GROUND_Y - maxC, 0, cfg.GROUND_Y);
+    g.addColorStop(0, 'rgba(52,44,66,0.5)');
+    g.addColorStop(0.6, 'rgba(38,32,52,0.62)');
+    g.addColorStop(1, 'rgba(24,20,36,0.8)');
     ctx.fillStyle = g;
     ctx.fill();
+    // vân/chấm sần tất định theo cột — phá cảm giác mảng phẳng
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    for (let i = 0; i < n; i++) {
+      const h = c[i];
+      if (h < 20) continue;
+      const sx = world.colX0 + i * cfg.COL_W + cfg.COL_W / 2;
+      const dots = 1 + (i % 3);
+      for (let d = 0; d < dots; d++) {
+        const fy = 0.25 + ((i * 7 + d * 13) % 10) / 14;
+        const fx = sx + (((i * 11 + d * 17) % 9) - 4);
+        ctx.beginPath();
+        ctx.arc(fx, cfg.GROUND_Y - h * fy, 1.6 + ((i + d) % 3) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // viền đỉnh sáng nhẹ
-    ctx.strokeStyle = 'rgba(255,220,160,0.18)';
+    ctx.strokeStyle = 'rgba(190,170,255,0.14)';
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.restore();
+  },
+
+  // v17: quái cao nhất ≥75% chiều cao tường → viền đỏ nhấp nháy cảnh báo đôn tường
+  _dangerWarn(ctx, world, t) {
+    const cfg = world.cfg || WD.Config;
+    const wallPx = world.wallH * cfg.PX_PER_M;
+    if (wallPx <= 0) return;
+    let minY = 1e9;
+    for (const m of world.monsters) {
+      if (m.state === 'dead' || m.state === 'fly') continue;
+      if (m.y < minY) minY = m.y;
+    }
+    if (minY > 1e8) return;
+    const climbed = cfg.GROUND_Y - minY;   // quái cao nhất đã leo bao nhiêu px
+    if (climbed < wallPx * 0.75) return;
+    const a = 0.22 + Math.sin(t * 7) * 0.12;
+    ctx.save();
+    const grd = ctx.createLinearGradient(0, 0, 0, 140);
+    grd.addColorStop(0, `rgba(255,40,40,${a + 0.15})`);
+    grd.addColorStop(1, 'rgba(255,40,40,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, cfg.VIEW_W, 140);
+    ctx.strokeStyle = `rgba(255,82,82,${a + 0.3})`;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(3, 3, cfg.VIEW_W - 6, 134);
+    ctx.fillStyle = `rgba(255,120,120,${a + 0.4})`;
+    ctx.font = '900 20px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('⚠ QUÁI SẮP ĐỈNH TƯỜNG — ĐÔN WALL!', cfg.VIEW_W / 2, 120);
+    ctx.restore();
+  },
+
+  // v17: hiệu ứng nâng tường — bụi xi măng + chớp gạch sáng
+  _wallUpFx(ctx, fx, t, wallTopY) {
+    const f = fx.wallUpFx;
+    if (!f || f.t > 1) return;
+    const cfg = (fx && fx.cfg) || WD.Config;
+    const k = f.t;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // chớp gạch sáng dọc mặt tường
+    ctx.globalAlpha = (1 - k) * 0.8;
+    const gx = cfg.WALL_X + cfg.WALL_W / 2;
+    const grd = ctx.createLinearGradient(gx - 90, 0, gx + 90, 0);
+    grd.addColorStop(0, 'rgba(255,255,255,0)');
+    grd.addColorStop(0.5, 'rgba(255,240,200,0.9)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(gx - 90, wallTopY - 30, 180, 90);
+    // bụi xi măng
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = (1 - k) * 0.5;
+    ctx.fillStyle = '#b0a89a';
+    for (let i = 0; i < 14; i++) {
+      const px = gx + Math.sin(i * 12.9898) * 110;
+      const py = wallTopY - 10 - ((i * 37 + k * 160) % 120);
+      ctx.beginPath(); ctx.arc(px, py, 3 + (i % 3) * 2, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   },
 
@@ -416,12 +503,40 @@ WD.Renderer = {
       const h = m.mH * (m.boss ? 1.08 : 1.05);
       let x = m.x, y = m.y;
       if (m.state === 'attack' && m.lunge > 0) x -= m.lunge * 14;
+      // v16: bóng chân tối mờ + nhịp bước/nhún & nghiêng riêng từng con (phase theo id)
+      const mid = m.id || 0;
+      const ph = (mid * 1.37 + (m.kind ? m.kind.length * 0.7 : 0)) % (Math.PI * 2);
+      const fly = m.state === 'fly';
+      const falling = (m.fallV || 0) > 0 || (m.spin || 0) > 0.05;
+      // v17: đang leo/bám tháp → nhịp rướn tay + nghiêng áp mặt nhanh hơn đi bộ
+      const climb = !!m.climbing && !fly;
+      const bobA = fly ? 3.5 : climb ? 3.2 : 2.0;
+      const bobY = Math.sin(t * (fly ? 2.2 : climb ? 9.5 : 7.5) + ph) * bobA;
+      const tilt = (fly ? Math.sin(t * 1.8 + ph) * 0.05
+        : climb ? -0.12 + Math.sin(t * 6 + ph) * 0.09   // nghiêng áp về phía tường (trái)
+        : Math.sin(t * 4.3 + ph) * 0.055)
+        + (m.spin || 0) * 0.6;                          // xoay khi rơi sụp tháp
+      const jit = (((mid * 37) % 11) - 5) * 0.55;          // xê dịch ngang nhẹ, không hàng lối
+      const depthSc = 1 + (((mid * 13) % 7) - 3) * 0.012;  // lệch scale độ sâu ±3.6%
+      // bóng oval dưới chân — tối mờ, vừa nhân vật
+      ctx.save();
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(x + jit * 0.4, y + 3, w * 0.42 * depthSc, Math.max(4, h * 0.05), 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // vẽ sprite trong transform: nhún bobY + nghiêng quanh gót chân
+      ctx.save();
+      ctx.translate(x + jit, y + bobY);
+      ctx.rotate(tilt);
+      ctx.scale(depthSc, depthSc);
+      const fx0 = 0, fy0 = 0;   // anchor bottom-center tại gốc transform
       // flash trắng khi trúng đòn
       if (m.flash > 0) {
-        WD.Assets.draw(m.sprite, '#ffffff', ctx, x, y + 2, w, h, !m.flip, null);
+        WD.Assets.draw(m.sprite, '#ffffff', ctx, fx0, fy0 + 2, w, h, !m.flip, null);
       }
-      WD.Assets.draw(m.sprite, m.tint, ctx, x, y + 2, w, h, !m.flip,
+      WD.Assets.draw(m.sprite, m.tint, ctx, fx0, fy0 + 2, w, h, !m.flip,
         m.boss ? 'rgba(255,80,80,0.5)' : null);
+      ctx.restore();
       // đóng băng Hoi-Poi: phủ lớp băng xanh
       if (world.freezeT > 0) {
         ctx.save();
@@ -530,6 +645,11 @@ WD.Renderer = {
       ctx.beginPath(); ctx.arc(gx, gyY - 70, 110, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    // v16: bóng chân Goku — tối mờ vừa nhân vật
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(gx, gyY + 3, 48, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     // v14: recoil — Goku giật lùi nhẹ khi bắn
     const rec = (g.recoil > 0 ? g.recoil : 0) * 8;
     const gx2 = gx - rec;
@@ -537,7 +657,7 @@ WD.Renderer = {
       g.formIdx > 0 ? (form.sprite2 || '#ffd54f') : null);
     // muzzle flash: sao 4 cánh + vòng khói
     if (g.muzzle > 0) {
-      const mx = gx2 + 56, my = gyY - 78, a = g.muzzle / 0.08;
+      const mx = gx2 + 56, my = gyY - 84, a = g.muzzle / 0.08;   // v17: khớp _gokuMuzzlePos (wallTopY-92)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = a;
@@ -575,6 +695,10 @@ WD.Renderer = {
       const sc = row1 ? 0.8 : 1;   // hàng ban công nhỏ hơn, không che nhau
       const ax = baseX + a.side * (row1 ? 52 : 42);
       const ay = row1 ? ledgeY + 80 : ledgeY + 5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.ellipse(ax, ay + 2, d.w * sc * 0.4, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
       WD.Assets.draw(d.sp, d.tint, ctx, ax, ay, d.w * sc, d.h * sc, false,
         a.type === 'vegeta' && a.galickT > 0 ? '#4dd2ff' : null);
       ctx.fillStyle = 'rgba(255,255,255,0.65)';

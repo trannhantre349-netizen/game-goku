@@ -168,8 +168,8 @@
 
 /* v14: popover Kho Vũ Khí & Cửa hàng */
 .wd-weapbtn.on, .wd-shopbtn.on { border-color: #ffd54f; color: #ffd54f; }
-.wd-shopbox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; min-width: 300px; max-width: 340px; max-height: 56vh; overflow-y: auto; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
-#wdWeapBox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; gap: 4px; padding: 6px; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; min-width: 240px; max-width: 300px; max-height: 56vh; overflow-y: auto; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
+.wd-shopbox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; min-width: 300px; max-width: min(340px, calc(100vw - 24px)); max-height: 56vh; overflow-y: auto; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
+#wdWeapBox { position: absolute; right: 8px; bottom: calc(100% + 6px); flex-direction: column; gap: 4px; padding: 6px; background: rgba(8, 12, 26, 0.97); border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 10px; z-index: 60; min-width: 240px; max-width: min(300px, calc(100vw - 24px)); max-height: 56vh; overflow-y: auto; box-shadow: 0 -6px 24px rgba(0,0,0,0.6); }
 .wd-weapitem, .wd-shopitem {
   display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto;
   text-align: left; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;

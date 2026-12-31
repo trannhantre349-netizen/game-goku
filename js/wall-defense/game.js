@@ -91,7 +91,7 @@ WD.Game = class {
   _critBonus(){ return 0.04 * ((this.meta.gear && this.meta.gear.scouter) | 0); }
   _gearCd()   { return Math.max(0.65, 1 - 0.03 * ((this.meta.gear && this.meta.gear.core) | 0)); }
   _wallMaxHP(){ const g = this.meta.gear || {}, p = this.meta.pwr || {};
-    return this.cfg.WALL_HP + 4 * (g.armor | 0) + 5 * (p.wall | 0); }
+    return this.cfg.WALL_HP + 4 * (g.armor | 0) + 5 * (p.wall | 0) + (this.meta.up.wall | 0); }
   _armorHeal(){ return 0.4 * ((this.meta.gear && this.meta.gear.armor) | 0); }
 
   // ---------- lifecycle ----------
@@ -707,15 +707,21 @@ WD.Game = class {
     const u = this.meta.up, M = this.meta;
     let cost = 0, ok = false;
     switch (kind) {
-      case 'wall':
+      case 'wall': {
         cost = this._costWall();
-        if (u.wall < 8 && M.gold >= cost) {
+        const wMax = this.cfg.WALL_MAX_LV || 30;
+        if (u.wall < wMax && M.gold >= cost) {
           M.gold -= cost; u.wall++;
           this.world.wallH = Math.min(this.cfg.WALL_MAX_H,
-            this.cfg.WALL_BASE_H + u.wall * this.cfg.COSTS.wallHeightPerLevel);
+            this.cfg.WALL_BASE_H + u.wall * this.cfg.COSTS.wallHeightPerLevel + this._wallBonus());
+          // v17: đôn tường → +2 Max HP & giữ HP, hiệu ứng bụi xi măng + âm xây
+          this.world.wallMaxHP += 2; this.world.wallHP = Math.min(this.world.wallMaxHP, this.world.wallHP + 2);
+          this.fx.wallUpFx = { t: 0 };
+          WD.Audio.wallUp && WD.Audio.wallUp();
           ok = true;
         }
         break;
+      }
       case 'form': {
         const f = this.cfg.FORMS[u.form + 1];
         if (f && M.gold >= f.cost) {
@@ -1133,6 +1139,7 @@ WD.Game = class {
         let sliced = false;
         for (const m of w.monsters) {
           if (m.state === 'dead' || bl.hitIds.has(m.id)) continue;
+          if (bl.hitIds.size >= 5) { bl.life = 0; break; }   // 3 đĩa share hitIds → tối đa 5 con duy nhất
           const dx = m.x - bl.x, dy = (m.y - m.mH * 0.5) - bl.y;
           if (dx * dx + dy * dy < (bl.r * 1.5 + m.mH * 0.4) ** 2) {
             bl.hitIds.add(m.id); bl.hitsLeft--;
@@ -1206,6 +1213,8 @@ WD.Game = class {
     fx.particles = fx.particles.filter(p => p.life > 0);
     for (const tx of fx.texts) tx.t += dt;
     fx.texts = fx.texts.filter(tx => tx.t < tx.life);
+    // v17: wallUpFx timer
+    if (fx.wallUpFx) { fx.wallUpFx.t += dt * 1.4; if (fx.wallUpFx.t > 1) fx.wallUpFx = null; }
     // v14: shockwave rings
     if (!fx.rings) fx.rings = [];
     for (const r of fx.rings) r.t += dt;
@@ -1517,7 +1526,8 @@ WD.Game = class {
     const bx = cfg.WALL_X + cfg.WALL_W / 2;
     // row 0 = đỉnh tường (Krillin/Vegeta ±42px), row 1 = ban công tầng dưới (Piccolo/Trunks ±58px)
     if (row === 1) return { x: bx + side * 52, y: wallTopY + 76 };
-    return { x: bx + (side === 0 ? 56 : side * 42 + 44), y: wallTopY - 10 - 72 };
+    // v16: đạn Goku xuất phát ngang ngực/tay (trước đây sát gầm ban công)
+    return { x: bx + (side === 0 ? 56 : side * 42 + 44), y: wallTopY - 92 };
   }
 
   _fireBolt(dmg, color, rMul = 1, side = 0, row = 0) {
@@ -1556,7 +1566,9 @@ WD.Game = class {
   // ---------- v14: 5 vũ khí phụ (tự động theo cooldown) ----------
   _wpFireBase() {
     const w = this.world;
-    const p = { x: 30, y: this.cfg.GROUND_Y - 140 };
+    // v16: ụ súng vũ khí gắn mép trên tường — không còn nòng dưới gầm ban công
+    const wallTopY = this.cfg.GROUND_Y - w.wallH * this.cfg.PX_PER_M;
+    const p = { x: this.cfg.WALL_X + this.cfg.WALL_W + 12, y: wallTopY - 40 };
     const W = this.cfg.WEAPONS;
     const dmgMul = this._gearDmg();
     return { w, p, W, dmgMul };

@@ -138,6 +138,33 @@ WD.Physics = {
       (bk[c] || (bk[c] = [])).push(m);
     }
 
+    // v17: Oozaru "bệ đẩy" — quái nhỏ trong 140px leo nhanh hơn (không chồng phi lý)
+    world._oozaruNear = null;
+    const oo = world.monsters.find(m => m.state !== 'dead' && m.kind === 'oozaru');
+    if (oo) {
+      const near = new Set();
+      for (const m of world.monsters) {
+        if (m === oo || m.state === 'dead' || m.state === 'fly') continue;
+        if (Math.abs(m.x - oo.x) < 140 && Math.abs(m.y - oo.y) < oo.mH) near.add(m.id);
+      }
+      world._oozaruNear = near;
+    }
+
+    // v17: xếp chồng thật trong từng cột — con dưới chân đứng đất, con trên leo lên lưng
+    // (sort theo y hiện tại: y lớn = thấp hơn = nằm dưới; id phá hòa)
+    const byCol = new Map();
+    for (const m of world.monsters) {
+      if (m.state === 'dead' || m.state === 'fly' || m.col == null || m.col < 0) continue;
+      let l = byCol.get(m.col);
+      if (!l) byCol.set(m.col, l = []);
+      l.push(m);
+    }
+    for (const list of byCol.values()) {
+      list.sort((a, b) => (b.y - a.y) || (a.id - b.id));
+      let acc = 0;
+      for (const m of list) { m._belowH = acc; acc += m.mH; }
+    }
+
     for (const m of world.monsters) {
       if (m.state === 'dead') continue;
       if (m.flash > 0) m.flash -= dt;
@@ -182,10 +209,27 @@ WD.Physics = {
         // chỉ quái trong vùng sát tường mới góp chiều cao núi — walker lẻ xa tường không tạo "mô"
         this._setCol(world, m, this._stackCol(world, m.x));
 
-        // độ cao chân = đỉnh đống trừ phần thân mình → leo chồng tự nhiên
-        const feet = cfg.GROUND_Y - Math.max(0, this.pileHAt(world, m.x) - m.mH);
+        // v17: chân = đỉnh của chồng quái PHÍA DƯỚI mình trong cùng cột (_belowH)
+        const feet = cfg.GROUND_Y - Math.max(0, m._belowH || 0);
         const targetY = Math.min(cfg.GROUND_Y, feet);
-        m.y += (targetY - m.y) * Math.min(1, dt * 9);
+        // v17: cờ leo — renderer chơi nhịp rướn/bám tường khi đang lên cao
+        m.climbing = targetY < m.y - 6;
+        // v17: sụp tháp — chân đỡ bên dưới bị hạ/Bazooka/Nyoibo → rơi trọng lực
+        if (!m.hop && targetY - m.y > 55 && m.state === 'walk' && !m.clashHold) {
+          m.fallV = (m.fallV || 0) + 2000 * dt;
+          m.y += m.fallV * dt;
+          m.spin = (m.spin || 0) + dt * 3.2;
+          if (m.y >= targetY) { m.y = targetY; m.fallV = 0; m.spin = 0; }
+        } else {
+          // Oozaru "bệ đẩy": quái nhỏ gần Oozaru leo nhanh hơn
+          const nearOozaru = world._oozaruNear && world._oozaruNear.has(m.id) ? 1.6 : 1;
+          // Cell Jr. bám tháp nhanh hơn (bật nhảy vượt mặt)
+          const climbK = (m.hop ? 1.5 : 1) * nearOozaru;
+          const k = Math.min(1, dt * 9 * climbK);
+          m.y += (targetY - m.y) * k;
+          if (m.fallV) { m.fallV = 0; m.spin = 0; }
+          if (m.spin) m.spin = Math.max(0, m.spin - dt * 6);
+        }
 
         // Cell Jr.: nhảy theo cung sin nhanh — thêm nhịp nảy khi đi bộ
         if (m.hop) {

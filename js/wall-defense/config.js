@@ -10,7 +10,8 @@ WD.Config = {
   WALL_X: 0,               // tường áp sát mép trái màn hình
   WALL_W: 170,             // mặt cắt tường dày
   WALL_BASE_H: 5,          // mét — tường khởi đầu (game mới)
-  WALL_MAX_H: 16,          // mét tối đa
+  WALL_MAX_H: 80,          // mét tối đa (v17: không trần thấp trong Sinh tồn)
+  WALL_MAX_LV: 30,         // cấp nâng tối đa (5m + 2.5m × 30 = 80m)
   WALL_HP: 20,
   WALL_DMG_PER_HIT: 1,
 
