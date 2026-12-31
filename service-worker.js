@@ -1,5 +1,5 @@
 // service-worker.js — basic offline cache for GitHub Pages / static hosting
-const CACHE = 'goku-chibi-v12';
+const CACHE = 'goku-chibi-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -27,6 +27,16 @@ const ASSETS = [
   './assets/img/boss-buu.png',
   './assets/img/icon-192.png',
   './assets/img/icon-512.png',
+  './assets/img/cell-jr.png',
+  './assets/img/android-19.png',
+  './assets/img/pterodactyl.png',
+  './assets/img/oozaru.png',
+  './assets/img/puar.png',
+  './assets/img/capsule.png',
+  './assets/img/krillin.png',
+  './assets/img/vegeta.png',
+  './assets/img/piccolo.png',
+  './assets/img/trunks.png',
 ];
 
 self.addEventListener('install', e => {

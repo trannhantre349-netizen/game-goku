@@ -33,7 +33,7 @@ WD.Renderer = {
     ctx.scale(z, z);
 
     const zone = world.zone || 0;
-    this._sky(ctx, W, H, t, zone);
+    this._sky(ctx, W, H, t, zone, fx.bloodMoon);
     this._city(ctx, W, cfg.GROUND_Y, t, zone);
     this._ship(ctx, fx, t);
     this._searchlights(ctx, W, cfg.GROUND_Y, t, zone);
@@ -41,6 +41,9 @@ WD.Renderer = {
     this._wall(ctx, world, wallTopY, t);
     this._mountain(ctx, world, t);
     this._monsters(ctx, world, t);
+    this._items(ctx, fx, t);
+    this._puar(ctx, fx, t);
+    this._nyoiboFx(ctx, fx, t, wallTopY);
     this._defenders(ctx, world, fx, wallTopY, t);
     this._beam(ctx, fx, t);
     this._sbc(ctx, fx, t);
@@ -67,7 +70,28 @@ WD.Renderer = {
     ctx.fillRect(0, 0, W, H);
   },
 
-  _sky(ctx, W, H, t, zone = 0) {
+  _sky(ctx, W, H, t, zone = 0, bloodMoon = false) {
+    if (bloodMoon) {
+      // TRĂNG ĐỎ: trời đỏ sẫm + trăng máu lớn (đè lên mọi zone)
+      const g = ctx.createLinearGradient(0, -H * 0.6, 0, H);
+      g.addColorStop(0, '#2a0812');
+      g.addColorStop(0.6, '#5c1020');
+      g.addColorStop(1, '#8a1f2d');
+      ctx.fillStyle = g;
+      ctx.fillRect(-W * 2, -H * 1.2, W * 5, H * 2.6);
+      ctx.save();
+      const mg = ctx.createRadialGradient(W * 0.72, 150, 10, W * 0.72, 150, 150);
+      mg.addColorStop(0, '#ff8a80'); mg.addColorStop(0.45, '#e53935'); mg.addColorStop(1, 'rgba(229,57,53,0)');
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(W * 0.72, 150, 150, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff5252';
+      ctx.beginPath(); ctx.arc(W * 0.72, 150, 58, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(90,10,20,0.5)';
+      ctx.beginPath(); ctx.arc(W * 0.72 - 16, 138, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.72 + 14, 166, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (zone === 1) {
       // ROCKY PLAIN: hoàng hôn cam-tím
       const g = ctx.createLinearGradient(0, -H * 0.6, 0, H);
@@ -391,10 +415,32 @@ WD.Renderer = {
       if (m.state === 'attack' && m.lunge > 0) x -= m.lunge * 14;
       // flash trắng khi trúng đòn
       if (m.flash > 0) {
-        WD.Assets.draw(m.sprite, '#ffffff', ctx, x, y + 2, w, h, true, null);
+        WD.Assets.draw(m.sprite, '#ffffff', ctx, x, y + 2, w, h, !m.flip, null);
       }
-      WD.Assets.draw(m.sprite, m.tint, ctx, x, y + 2, w, h, true,
+      WD.Assets.draw(m.sprite, m.tint, ctx, x, y + 2, w, h, !m.flip,
         m.boss ? 'rgba(255,80,80,0.5)' : null);
+      // đóng băng Hoi-Poi: phủ lớp băng xanh
+      if (world.freezeT > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.4 + Math.sin(t * 8 + m.id) * 0.1;
+        ctx.fillStyle = '#4dd2ff';
+        ctx.beginPath(); ctx.ellipse(x, y - h * 0.45, w * 0.55, h * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      // Oozaru: thanh tên + HP (elite)
+      if (m.elite) {
+        const bw = 160;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(x - bw / 2, y - h - 18, bw, 10);
+        ctx.fillStyle = '#ffab40';
+        ctx.fillRect(x - bw / 2, y - h - 18, bw * Math.max(0, m.hp / m.maxHp), 10);
+        ctx.fillStyle = '#ffd54f';
+        ctx.font = '900 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+        ctx.strokeText('OOZARU', x, y - h - 26);
+        ctx.fillText('OOZARU', x, y - h - 26);
+      }
       // Saibaman Đỏ: nhấp cảnh báo đỏ khi sắp tới tường
       if (m.red && m.x < cfg.WALL_X + cfg.WALL_W + (WD.Config.RED_SAI ? WD.Config.RED_SAI.blinkDist : 170)) {
         const blink = Math.sin(t * 12) > 0 ? 1 : 0.3;
@@ -495,10 +541,10 @@ WD.Renderer = {
     // Z-Fighters: hàng trên (Krillin trái / Vegeta phải đỉnh tường),
     // ban công dưới (Piccolo trái / Trunks phải)
     const ZF = {
-      krillin: { sp: 'goku-base', tint: '#ffab91', w: 80, h: 108, name: 'KRILLIN' },
-      vegeta:  { sp: 'goku-ssj',  tint: '#ffffff', w: 88, h: 116, name: 'VEGETA' },
-      piccolo: { sp: 'goku-base', tint: '#7fd08a', w: 80, h: 108, name: 'PICCOLO' },
-      trunks:  { sp: 'goku-ssj',  tint: '#8ecbff', w: 82, h: 110, name: 'TRUNKS' },
+      krillin: { sp: 'krillin', tint: null, w: 74, h: 100, name: 'KRILLIN' },
+      vegeta:  { sp: 'vegeta',  tint: null, w: 80, h: 108, name: 'VEGETA' },
+      piccolo: { sp: 'piccolo', tint: null, w: 76, h: 102, name: 'PICCOLO' },
+      trunks:  { sp: 'trunks',  tint: null, w: 72, h: 104, name: 'TRUNKS' },
     };
     for (const a of fx.allies) {
       const d = ZF[a.type] || ZF.krillin;
@@ -516,6 +562,77 @@ WD.Renderer = {
         ctx.beginPath(); ctx.arc(ax + a.side * -30, ay - (row1 ? 52 : 58), 8 + a.muzzle * 14, 0, Math.PI * 2); ctx.fill();
       }
     }
+  },
+
+  // vật phẩm rơi: Hoi-Poi Capsule (sprite) & Mảnh Ngọc Rồng (gem vẽ canvas)
+  _items(ctx, fx, t) {
+    if (!fx || !fx.items) return;
+    for (const it of fx.items) {
+      const bob = Math.sin(t * 3 + it.x * 0.05) * 6;
+      const y = it.y + bob;
+      // nhấp nháy 2s cuối trước khi biến mất
+      if (it.life < (WD.Config.CAPSULE ? WD.Config.CAPSULE.blinkLast : 2) && Math.sin(t * 14) > 0) continue;
+      if (it.type === 'capsule') {
+        WD.Assets.draw('capsule', null, ctx, it.x, y + 26, 46, 46, false, 'rgba(255,255,255,0.6)');
+      } else {
+        // Mảnh Ngọc Rồng: viên ngọc xanh lục phát sáng
+        ctx.save();
+        ctx.translate(it.x, y);
+        ctx.rotate(Math.PI / 4);
+        const gg = ctx.createLinearGradient(-12, -12, 12, 12);
+        gg.addColorStop(0, '#b9ff9e'); gg.addColorStop(1, '#2e7d32');
+        ctx.fillStyle = gg;
+        ctx.fillRect(-11, -11, 22, 22);
+        ctx.strokeStyle = '#e8f5e9'; ctx.lineWidth = 2; ctx.strokeRect(-11, -11, 22, 22);
+        ctx.restore();
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.2;
+        ctx.fillStyle = '#69f0ae';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('✦', it.x, y - 18);
+        ctx.restore();
+      }
+    }
+  },
+
+  // Linh thú Puar — bay lượn nhẹ trên bãi chiến trường
+  _puar(ctx, fx, t) {
+    const p = fx && fx.puar;
+    if (!p) return;
+    const flap = Math.sin(t * 10) * 4;
+    WD.Assets.draw('puar', null, ctx, p.x, p.y + 30 + flap * 0.4, 64, 64, false,
+      p.dive ? 'rgba(255,213,79,0.7)' : null);
+    if (!WD.Assets.sprites.puar) {
+      // fallback canvas: cục lông biết bay hồng
+      ctx.save();
+      ctx.fillStyle = '#f8bbd0';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 22, 18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ad1457';
+      ctx.beginPath(); ctx.arc(p.x - 8, p.y - 14, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x + 8, p.y - 14, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  // Gậy Như Ý vung trúng — vệt đỏ ngang từ ban công
+  _nyoiboFx(ctx, fx, t, wallTopY) {
+    const n = fx && fx.nyoiboFx;
+    if (!n) return;
+    const k = n.t / 0.5;
+    const cfg = WD.Config;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = '#ff1744';
+    ctx.lineWidth = 10 * (1 - k) + 3;
+    ctx.lineCap = 'round';
+    const y = wallTopY + 76;
+    ctx.beginPath();
+    ctx.moveTo(n.x, y);
+    ctx.lineTo(n.x + ((n.tx || n.x + 500) - n.x) * (1 - k * 0.4), y - 30 * (1 - k));
+    ctx.stroke();
+    ctx.restore();
   },
 
   // phi thuyền Frieza — đĩa tròn + dome + đèn nhấp, bay ngang trời

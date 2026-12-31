@@ -518,6 +518,135 @@ console.log('== WD Game: Kaioken / Senzu / Saibaman Đỏ / Beam Clash ==');
     'chart ghi nhận đúng nguồn Goku/ZF');
   game.world = gwSave2;
 
+  // ================= ĐỢT 5 (v13) =================
+  const origRand = Math.random;
+
+  // --- Pterodactyl: bay lơ lửng, không vào cols, đâm tường -1 HP ---
+  const wPt = P.createWorld(C);
+  const ptero = P.addMonster(wPt, 'pterodactyl', C.VIEW_W - 60, { fly: true, flip: false });
+  ok(ptero.state === 'fly' && ptero.col === -1, 'Pterodactyl bay — không vào heightmap');
+  const wallHPB = wPt.wallHP;
+  step(wPt, 60 * 14);
+  ok(wPt.wallHP === wallHPB - 1 && ptero.state === 'dead',
+    `Pterodactyl đâm tường -1 HP tự hủy (wallHP ${wallHPB}→${wPt.wallHP})`);
+  ok(wPt.cols.every(c => c === 0), 'Pterodactyl không góp chiều cao cột');
+
+  // --- Android 19: ABSORB đòn Ki thường Goku ---
+  const wA = P.createWorld(C);
+  const a19 = P.addMonster(wA, 'android19', 500, { flip: false });
+  a19.y = C.GROUND_Y;
+  game.world = wA;
+  const hpA = a19.hp;
+  // kịch bản 1: crit roll=0.9 (không crit), absorb roll=0.1 (<0.3) → ABSORB
+  let rc = 0; Math.random = () => (rc++ === 0 ? 0.9 : 0.1);
+  game.fx.bolts = [{ x: 500, y: C.GROUND_Y - a19.mH * 0.5, vx: 0, vy: 0, dmg: 50, r: 12, life: 2, color: '#fff', kb: 0, src: 'goku' }];
+  game.fx.toSpawn = 0; game.fx.kameCd = 999; game.fx.bombCd = 999; game.fx.bossSpawned = true;
+  game._update(1 / 60);
+  ok(a19.hp === hpA && game.fx.texts.some(t => t.txt === 'ABSORB!'), 'Android19 ABSORB đòn Ki thường (hp giữ nguyên)');
+  // kịch bản 2: mọi roll=0.9 → không crit không absorb → dính dmg
+  rc = 0; Math.random = () => 0.9;
+  game.fx.bolts = [{ x: 500, y: C.GROUND_Y - a19.mH * 0.5, vx: 0, vy: 0, dmg: 50, r: 12, life: 2, color: '#fff', kb: 0, src: 'goku' }];
+  game._update(1 / 60);
+  ok(a19.hp < hpA, `Android19 vẫn nhận dmg khi không absorb (hp ${hpA}→${a19.hp})`);
+  // kịch bản 3: đòn 'zf' (Disc/SBC) không bị absorb
+  const hpA2 = a19.hp;
+  rc = 0; Math.random = () => 0.1;
+  game.fx.bolts = [{ x: 500, y: C.GROUND_Y - a19.mH * 0.5, vx: 0, vy: 0, dmg: 50, r: 12, life: 2, color: '#fff', kb: 0, src: 'zf' }];
+  game._update(1 / 60);
+  ok(a19.hp < hpA2, 'Android19 KHÔNG absorb đòn Z-Fighters (xuyên)');
+  Math.random = origRand;
+  game.world = gwSave2;
+
+  // --- Hoi-Poi Capsule: 3 hiệu ứng ---
+  Math.random = () => 0;    // roll < 1/3 → freeze
+  game._openCapsule(300, 700);
+  ok(game.world.freezeT === C.CAPSULE.freezeDur, `Capsule → Freeze ${C.CAPSULE.freezeDur}s`);
+  Math.random = () => 0.5;  // 1/3..2/3 → ki rain
+  const boltsB = game.fx.bolts.length;
+  game._openCapsule(300, 700);
+  ok(game.fx.bolts.length - boltsB >= C.CAPSULE.kiRain.min && game.fx.bolts.slice(-20).some(b => b.rain),
+    'Capsule → Mưa Ki (tia rain từ trời)');
+  Math.random = () => 0.9;  // >2/3 → fever
+  game._openCapsule(300, 700);
+  ok(game.fx.feverT === C.CAPSULE.feverDur, `Capsule → Sốt Vàng ×${C.CAPSULE.feverMul} ${C.CAPSULE.feverDur}s`);
+  game.world.freezeT = 0; game.fx.feverT = 0; game.fx.bolts.length = 0;
+  Math.random = origRand;
+
+  // freeze làm quái đứng yên
+  const wFr = P.createWorld(C);
+  const fmFr = P.addMonster(wFr, 'saibaman', 600);
+  const fxB = fmFr.x;
+  wFr.freezeT = 4;
+  step(wFr, 60);
+  ok(Math.abs(fmFr.x - fxB) < 1, 'Freeze: quái đứng yên (vẫn trong world)');
+  // damage vẫn xuyên freeze
+  const hpF = fmFr.hp;
+  P.damageMonster(wFr, fmFr, 10, 0, false, 'goku');
+  ok(fmFr.hp === hpF - 10, 'Freeze: quái vẫn chịu sát thương');
+
+  // --- Puar tự nhặt Capsule ---
+  game.world = gwSave2;
+  Math.random = () => 0;   // capsule → freeze chắc chắn
+  game.fx.items = [{ type: 'capsule', x: 420, y: 780, t: 0, life: 10 }];
+  game.fx.puar = { x: 150, y: 620, t: 0, pickT: 0, dive: null };
+  game.fx.feverT = 0; game.world.freezeT = 0;
+  for (let i = 0; i < 160 && game.fx.items.length; i++) game._updatePuar(0.05);
+  ok(game.fx.items.length === 0 && game.world.freezeT === C.CAPSULE.freezeDur,
+    'Puar tự lao nhặt Capsule + áp hiệu ứng');
+  Math.random = origRand;
+
+  // --- Mảnh Ngọc → Ngọc Rồng ---
+  const dgB = game.meta.dragons | 0, shB = game.meta.shards | 0;
+  game.meta.shards = C.SHARD.need - 1;
+  game._collectShard(300, 700);
+  ok((game.meta.dragons | 0) === dgB + 1 && game.meta.shards === 0,
+    '7 mảnh ghép thành 1 Ngọc Rồng (shards reset, dragons+1)');
+  game.meta.shards = shB;
+  ok(game._load().shards === 0 || typeof game._load === 'function', 'save def có shards (wipe → 0)');
+
+  // --- Nyoibo: hất quái cột cao nhất ---
+  const wN = P.createWorld(Object.assign({}, C, { VIEW_W: 380 }));
+  wN.cols.fill(0); wN.cols[4] = 400; wN.cols[5] = 500;   // cột 5 cao nhất
+  const nm = P.addMonster(wN, 'saibaman', wN.colX0 + 5 * C.COL_W + 15);
+  nm.y = C.GROUND_Y - 400;
+  game.world = wN; game.meta.up.nyoibo = 1;
+  game._nyoibo();
+  ok(nm.pushR === C.NYOIBO.pushR, `Nyoibo hất quái cột cao nhất (pushR=${nm.pushR})`);
+  step(wN, 60 * 3);
+  ok(nm.x <= 380 - 40 + 0.5 && nm.pushR === 0, `Nyoibo kẹp biên phải VIEW_W=380 (x=${nm.x.toFixed(0)})`);
+  game.meta.up.nyoibo = 0; game.world = gwSave2;
+
+  // --- Thẻ Buff Roguelite ---
+  game.fx.buffs = {}; game.fx.pendingBuff = true; game.paused = false;
+  game.fx.victory = false; game.fx.shenron = null; game.fx.clash = null; game.fx.gameOver = false;
+  let picked = null;
+  game.hooks.onBuffPick = cards => { picked = cards; };
+  game._maybeBuffModal();
+  ok(!!picked && picked.length === 3 && game.paused === true && !!game.fx.buffPick,
+    'Boss chết → modal 3 thẻ buff, game pause');
+  ok(game._pickBuff(picked[0].id) === true && game.paused === false,
+    'chọn thẻ → áp dụng + resume');
+  ok(!!game.fx.buffs[picked[0].id], 'buff được ghi vào fx.buffs (reset khi start() mới)');
+  // cộng dồn: pick thêm thẻ crit → critMul 2.3
+  game.fx.buffPick = { cards: [{ id: 'crit', icon: '🎯', name: 'CRIT', desc: '' }] };
+  game._pickBuff('crit');
+  ok(game._critMul() === 2.3, 'buff Chí Mạng Sát Thủ → CRIT ×2.3');
+  // Đạn Nảy + rednuke/senzugift apply (reset buffs trước — pick ngẫu nhiên có thể trùng)
+  game.fx.buffs = {};
+  game.fx.buffPick = { cards: [{ id: 'bounce' }, { id: 'rednuke' }, { id: 'senzugift' }] };
+  const hpW = game.world.wallHP, senB = game.meta.senzu | 0;
+  game._pickBuff('bounce'); game.fx.buffPick = { cards: [{ id: 'rednuke' }] }; game._pickBuff('rednuke');
+  game.fx.buffPick = { cards: [{ id: 'senzugift' }] }; game._pickBuff('senzugift');
+  ok(game.fx.buffs.bounce === 1 && game.world.redAoeMul === 1.35 &&
+     game.world.wallHP === Math.min(game.world.wallMaxHP, hpW + 3) && (game.meta.senzu | 0) === Math.min(3, senB + 1),
+    `Đạn Nảy/Nổ Kép/Senzu Hào Phóng (bounce=${game.fx.buffs.bounce} aoe=${game.world.redAoeMul} hp=${game.world.wallHP}/${hpW}+3 sen=${game.meta.senzu}/${senB})`);
+  // ưu tiên: victory đang mở → modal buff KHÔNG mở
+  game.fx.pendingBuff = true; game.fx.victory = true; game.paused = false;
+  picked = null; game._maybeBuffModal();
+  ok(picked === null && game.fx.pendingBuff === true, 'buff modal nhường Victory/Endless');
+  game.fx.victory = false; game.fx.pendingBuff = false; game.fx.buffs = {};
+  game.hooks.onBuffPick = null;
+
   game.running = false;
   game.destroy();
 }

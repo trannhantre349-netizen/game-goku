@@ -79,4 +79,11 @@ WD.Audio = {
   },
   win()       { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => this.tone(f, f, 0.22, 'square', 0.09, i * 0.13)); },
   gift()      { [880, 1100, 1320].forEach((f, i) => this.tone(f, f, 0.15, 'sine', 0.09, i * 0.09)); },
+  // v13
+  capsule()   { this.noise(0.25, 0.2, 3000); this.tone(400, 1200, 0.3, 'sine', 0.1); },
+  freeze()    { this.tone(1400, 300, 0.5, 'sine', 0.12); this.tone(1800, 500, 0.4, 'triangle', 0.07, 0.05); },
+  oozaruSlam(){ this.noise(0.45, 0.3, 300); this.tone(80, 35, 0.5, 'sine', 0.28); },
+  shard()     { [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, f, 0.2, 'sine', 0.09, i * 0.1)); },
+  nyoibo()    { this.tone(200, 900, 0.18, 'sawtooth', 0.12); this.noise(0.15, 0.15, 1800, 0.05); },
+  buff()      { [523, 784, 1046].forEach((f, i) => this.tone(f, f * 1.01, 0.16, 'square', 0.08, i * 0.08)); },
 };

@@ -35,7 +35,7 @@ WD.Game = class {
   // ---------- save ----------
   _load() {
     const def = {
-      gold: 0, dragons: 0, kills: 0, bestWave: 0, senzu: 0, lastSavedAt: 0,
+      gold: 0, dragons: 0, kills: 0, bestWave: 0, senzu: 0, lastSavedAt: 0, shards: 0,
       prestige: { gold: 0, wall: 0, cd: 0, heal: 0 },   // điều ước Shenron (vĩnh viễn)
       up: { wall: 0, form: 0, kame: 0, bomb: 0, krillin: false, vegeta: false,
             piccolo: false, trunks: false, fence: 0, cannon: 0, zfLv: 0, autoBomb: false },
@@ -45,6 +45,7 @@ WD.Game = class {
       if (s && s.up) {
         const m = Object.assign(def, s, { up: Object.assign(def.up, s.up) });
         m.prestige = Object.assign(def.prestige, s.prestige || {});
+        m.shards = s.shards | 0;
         return m;
       }
     } catch (e) { /* ignore */ }
@@ -85,6 +86,9 @@ WD.Game = class {
     w.fence = this.world.fence;
     w.cannon = this.world.cannon;
     w.zone = this.world.zone;
+    w.freezeT = this.world.freezeT;
+    w.fenceChain = this.world.fenceChain;
+    w.redAoeMul = this.world.redAoeMul;
     w.dmgStats = this.world.dmgStats;   // giữ thống kê sát thương qua resize
     for (const m of this.world.monsters) {
       // kẹp x vào biên mới, dựng lại đóng góp heightmap theo stackX mới
@@ -133,6 +137,9 @@ WD.Game = class {
       dmgNums: [], dmgPool: [],
       ship: null, sbc: null, cannonT: 0,
       endless: false, victory: false, shenron: null, gift: null,
+      // v13
+      items: [], puar: null, feverT: 0, buffs: {}, buffPick: null, pendingBuff: false,
+      bloodMoon: false, oozaruSlamT: 0, nyoiboT: 0, nyoiboFx: null,
     };
     this.fx.allies = this._buildAllies();
     this.fx.toSpawn = this._waveQuota(1);
@@ -180,6 +187,9 @@ WD.Game = class {
       this.hooks.onHud && this.hooks.onHud(this._hudState());
       return;
     }
+    // nhặt vật phẩm rơi (Capsule / Mảnh Ngọc) trước khi khóa quái
+    const it = this._itemAt(p.x, p.y);
+    if (it) { this._collectItem(it); return; }
     // focus fire: chạm vào quái → khóa mục tiêu + bắn phụ
     const m = this._monsterAt(p.x, p.y);
     if (m) {
@@ -190,6 +200,127 @@ WD.Game = class {
       this.fx.focus = null;
     }
     this.hooks.onHud && this.hooks.onHud(this._hudState());
+  }
+
+  // ---------- vật phẩm rơi: Hoi-Poi Capsule & Mảnh Ngọc Rồng ----------
+  _itemAt(x, y) {
+    let best = null, bd = 1e9;
+    for (const it of (this.fx.items || [])) {
+      const d = Math.hypot(it.x - x, (it.y - 20) - y);
+      if (d < 46 && d < bd) { best = it; bd = d; }
+    }
+    return best;
+  }
+
+  _dropItem(type, x, y, n = 1) {
+    if (!this.fx.items) this.fx.items = [];
+    for (let i = 0; i < n; i++) {
+      this.fx.items.push({
+        type, x: x + (Math.random() - 0.5) * 60, y: y - 8 - Math.random() * 30,
+        t: 0, life: this.cfg.CAPSULE.life,
+      });
+    }
+  }
+
+  // tỉ lệ rơi capsule/shard — buff Kho Báu Capsule +10%
+  _dropChance(base) {
+    const buffs = (this.fx && this.fx.buffs) || {};
+    return base * (1 + (buffs.capsluck ? this.cfg.CAPSULE.luckBonus : 0));
+  }
+
+  _collectItem(it) {
+    const i = this.fx.items.indexOf(it);
+    if (i < 0) return;
+    this.fx.items.splice(i, 1);
+    if (it.type === 'capsule') this._openCapsule(it.x, it.y);
+    else this._collectShard(it.x, it.y);
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+  }
+
+  _collectShard(x, y) {
+    this.meta.shards = (this.meta.shards | 0) + 1;
+    this._text(x, y - 40, `MẢNH NGỌC ${this.meta.shards}/${this.cfg.SHARD.need}`, '#4dd2ff', 15);
+    WD.Audio.coin();
+    if (this.meta.shards >= this.cfg.SHARD.need) {
+      this.meta.shards -= this.cfg.SHARD.need;
+      this.meta.dragons = (this.meta.dragons | 0) + 1;
+      this._text(this.cfg.VIEW_W / 2, 190, '✦ 7 MẢNH GHÉP THÀNH NGỌC RỒNG! ✦', '#69f0ae', 24);
+      this._burst(this.cfg.VIEW_W / 2, 240, '#69f0ae', 30);
+      WD.Audio.shard();
+      this.fx.shake = Math.max(this.fx.shake, 0.3);
+    }
+    this._save();
+  }
+
+  // Hoi-Poi Capsule: 1 trong 3 hiệu ứng ngẫu nhiên
+  _openCapsule(x, y) {
+    const C = this.cfg.CAPSULE;
+    const roll = Math.random();
+    const kind = roll < 1 / 3 ? 'freeze' : roll < 2 / 3 ? 'kirain' : 'fever';
+    this._burst(x, y, '#ffffff', 18);
+    this._text(x, y - 50, 'HOI-POI CAPSULE!', '#ffffff', 18);
+    WD.Audio.capsule();
+    if (kind === 'freeze') {
+      this.world.freezeT = C.freezeDur;
+      this._text(x, y - 80, `ĐÓNG BĂNG ${C.freezeDur}s!`, '#80d8ff', 20);
+      WD.Audio.freeze();
+    } else if (kind === 'kirain') {
+      this._kiRain();
+      this._text(x, y - 80, 'MƯA KI!', '#ffd54f', 20);
+    } else {
+      this.fx.feverT = C.feverDur;
+      this._text(x, y - 80, `SỐT VÀNG ×${C.feverMul} — ${C.feverDur}s!`, '#ffd54f', 20);
+      WD.Audio.coin();
+    }
+    this.fx.shake = Math.max(this.fx.shake, 0.3);
+  }
+
+  // Mưa Ki: 12-16 tia từ trời dội vào vùng đông quái nhất
+  _kiRain() {
+    const C = this.cfg.CAPSULE.kiRain, w = this.world, fx = this.fx;
+    // tìm cụm đông nhất: tâm x trung bình của 8 quái đầu
+    const alive = w.monsters.filter(m => m.state !== 'dead');
+    if (!alive.length) return;
+    const cx = alive.reduce((a, m) => a + m.x, 0) / alive.length;
+    const n = C.min + Math.floor(Math.random() * (C.max - C.min + 1));
+    for (let i = 0; i < n; i++) {
+      const tx = Math.max(w.colX0, Math.min(this.cfg.VIEW_W - 10, cx + (Math.random() - 0.5) * 380));
+      fx.bolts.push({
+        x: tx + (Math.random() - 0.5) * 60, y: -20 - Math.random() * 80,
+        vx: (Math.random() - 0.5) * 60, vy: 900 + Math.random() * 300,
+        dmg: C.dmg, r: 10, life: 2, color: '#ffe082', kb: 20, src: 'other', rain: true,
+      });
+    }
+  }
+
+  // Linh thú Puar: bay lượn, cứ ~2.5s lao nhặt vật phẩm gần nhất
+  _updatePuar(dt) {
+    const fx = this.fx, cfg = this.cfg;
+    if (!fx.puar) fx.puar = { x: cfg.VIEW_W * 0.5, y: cfg.GROUND_Y - 300, t: 0, pickT: 0, dive: null };
+    const p = fx.puar;
+    p.t += dt;
+    if (p.dive) {
+      const it = p.dive;
+      p.x += (it.x - p.x) * Math.min(1, dt * 6);
+      p.y += (it.y - 46 - p.y) * Math.min(1, dt * 6);
+      if (Math.hypot(it.x - p.x, it.y - 46 - p.y) < 30) {
+        this._collectItem(it);
+        p.dive = null; p.pickT = 0;
+      }
+      return;
+    }
+    p.pickT -= dt;
+    p.y = cfg.GROUND_Y - 300 + Math.sin(p.t * 1.8) * 26;
+    p.x += Math.sin(p.t * 0.7) * 40 * dt;
+    if (p.pickT <= 0 && fx.items && fx.items.length) {
+      p.pickT = cfg.PUAR.pickEvery;
+      let best = null, bd = 1e9;
+      for (const it of fx.items) {
+        const d = Math.hypot(it.x - p.x, it.y - p.y);
+        if (d < bd) { best = it; bd = d; }
+      }
+      if (best) p.dive = best;
+    }
   }
 
   // quái chứa điểm (x,y) — ưu tiên con cao nhất
@@ -268,7 +399,7 @@ WD.Game = class {
       x: p.x, y: p.y,
       vx: dx / d * cb.speed, vy: dy / d * cb.speed,
       dmg: (cfg.FORMS[this.meta.up.form] || cfg.FORMS[0]).dmg * cb.dmgMul,
-      r: cb.r, life: 1.2, color: cb.color, kb: 8, click: true,
+      r: cb.r, life: 1.2, color: cb.color, kb: 8, click: true, src: 'goku',
     });
     WD.Audio.blast();
   }
@@ -373,10 +504,20 @@ WD.Game = class {
     return list;
   }
 
-  // mua phòng tuyến Capsule Corp: 'fence' | 'cannon'
+  // mua phòng tuyến Capsule Corp: 'fence' | 'cannon' | 'nyoibo'
   buyCapsule(kind) {
     if (!this.world) return false;
-    const u = this.meta.up, cc = this.cfg.COSTS.capsule[kind];
+    const u = this.meta.up;
+    if (kind === 'nyoibo') {
+      const N = this.cfg.NYOIBO, lv = u.nyoibo | 0;
+      if (lv >= N.max || this.meta.gold < N.perLevel(lv)) return false;
+      this.meta.gold -= N.perLevel(lv); u.nyoibo = lv + 1;
+      this.world.nyoibo = u.nyoibo;
+      WD.Audio.upgrade(); this._save();
+      this.hooks.onHud && this.hooks.onHud(this._hudState());
+      return true;
+    }
+    const cc = this.cfg.COSTS.capsule[kind];
     const lv = u[kind] | 0;
     if (lv >= cc.max) return false;
     const cost = cc.perLevel(lv);
@@ -387,6 +528,31 @@ WD.Game = class {
     WD.Audio.upgrade(); this._save();
     this.hooks.onHud && this.hooks.onHud(this._hudState());
     return true;
+  }
+
+  // Gậy Như Ý: mỗi 12s thọc ngang từ ban công hất văng 1-2 quái ở cột cao nhất
+  _nyoibo() {
+    const cfg = this.cfg, w = this.world, N = cfg.NYOIBO;
+    // tìm đỉnh cột cao nhất
+    let best = -1, bh = 0;
+    for (let i = 0; i < w.nCols; i++) if (w.cols[i] > bh) { bh = w.cols[i]; best = i; }
+    if (best < 0) return;
+    const cx = w.colX0 + best * cfg.COL_W + cfg.COL_W / 2;
+    const wallTopY = cfg.GROUND_Y - w.wallH * cfg.PX_PER_M;
+    const py = wallTopY + 76;   // ban công
+    const px = cfg.WALL_X + cfg.WALL_W - 10;
+    let hit = 0;
+    const cands = w.monsters
+      .filter(m => m.state === 'walk' && Math.abs(m.x - cx) < cfg.COL_W * 2.2)
+      .sort((a, b) => a.y - b.y);   // con cao nhất trước
+    for (const m of cands.slice(0, 2)) {
+      m.pushR = N.pushR; m.kbx = 0;
+      WD.Physics.damageMonster(w, m, Math.round(N.dmg * this._zfMul()), 20, false, 'other');
+      hit++;
+    }
+    this.fx.nyoiboFx = { x: px, y: py, tx: cx, t: 0 };
+    this._text(cx, py - 90, 'NYOIBO!', '#ff5252', 20);
+    if (hit) { WD.Audio.nyoibo(); this.fx.shake = Math.max(this.fx.shake, 0.25); }
   }
 
   // ---------- Beam Clash: đọ chưởng với Boss ----------
@@ -601,7 +767,7 @@ WD.Game = class {
     const form = c.FORMS[u.form] || c.FORMS[0];
     const nextForm = c.FORMS[u.form + 1];
     return {
-      gold: this.meta.gold, dragons: this.meta.dragons, kills: this.fx.kills,
+      gold: this.meta.gold, dragons: this.meta.dragons, kills: this.fx.kills, shards: this.meta.shards | 0,
       wave: this.fx.wave, zone: c.ZONES[Math.floor((this.fx.wave - 1) / c.SPAWN.bossEvery) % c.ZONES.length],
       wallHP: this.world.wallHP, wallMaxHP: this.world.wallMaxHP,
       wallH: this.world.wallH, wallMaxH: c.WALL_MAX_H,
@@ -613,6 +779,7 @@ WD.Game = class {
       capsule: {
         fence: { lv: u.fence | 0, max: c.COSTS.capsule.fence.max, cost: (u.fence | 0) < c.COSTS.capsule.fence.max ? c.COSTS.capsule.fence.perLevel(u.fence | 0) : null },
         cannon: { lv: u.cannon | 0, max: c.COSTS.capsule.cannon.max, cost: (u.cannon | 0) < c.COSTS.capsule.cannon.max ? c.COSTS.capsule.cannon.perLevel(u.cannon | 0) : null },
+        nyoibo: { lv: u.nyoibo | 0, max: c.NYOIBO.max, cost: (u.nyoibo | 0) < c.NYOIBO.max ? c.NYOIBO.perLevel(u.nyoibo | 0) : null },
       },
       up: u,
       speed: this.speed, muted: WD.Audio.muted,
@@ -649,6 +816,7 @@ WD.Game = class {
 
   _update(dt) {
     const w = this.world, fx = this.fx, cfg = this.cfg;
+    if (!fx.buffs) fx.buffs = {};   // tương thích fx stub trong test
     // Shenron / Victory: đóng băng mô phỏng, chỉ render (rồng + overlay)
     if (fx.shenron || fx.victory) { fx.shenron && (fx.shenron.t += dt); return; }
     WD.Physics.update(w, dt);
@@ -679,6 +847,13 @@ WD.Game = class {
         this._text(cfg.VIEW_W / 2, 170, `+${hpw} HP WALL`, '#69f0ae', 18);
       }
       if (fx.wave > this.meta.bestWave) { this.meta.bestWave = fx.wave; this._save(); }
+      // Trăng Đỏ (Blood Moon): mỗi 10 wave từ wave 10 — quái nhanh +20%, vàng ×2, thả Oozaru
+      fx.bloodMoon = fx.wave >= cfg.BLOODMOON.fromWave && fx.wave % cfg.BLOODMOON.every === 0;
+      fx.oozaruSpawned = false;
+      if (fx.bloodMoon) {
+        this._banner('TRĂNG ĐỎ — BLOOD MOON!', '#ff5252');
+        WD.Audio.alarm();
+      }
       if (fx.wave % 4 === 0) {
         fx.texts.push({ x: cfg.VIEW_W / 2, y: 200, txt: 'THEY KEEP CLIMBING!', color: '#ff8a80', t: 0, life: 2.4, size: 26, rot: -0.06 });
         this._launchShip();   // tàu Frieza thả lính giữa bãi
@@ -754,15 +929,53 @@ WD.Game = class {
       if (fx.cannonT <= 0) { fx.cannonT = cfg.COSTS.capsule.cannon.interval; this._fireCannon(); }
     }
 
-    // ----- Hàng rào điện: giật điện nhẹ quái sát chân tường -----
+    // ----- v13: vật phẩm, Puar, Fever, Nyoibo, Oozaru slam -----
+    if (fx.feverT > 0) fx.feverT -= dt;
+    if (!fx.items) fx.items = [];
+    if (fx.items.length) {
+      for (const it of fx.items) { it.t += dt; it.life -= dt; }
+      fx.items = fx.items.filter(it => it.life > 0);
+    }
+    this._updatePuar(dt);
+    // Nyoibo: mỗi 12s thọc gậy hất quái cột cao nhất
+    if ((this.meta.up.nyoibo | 0) > 0) {
+      fx.nyoiboT -= dt;
+      if (fx.nyoiboT <= 0) { fx.nyoiboT = cfg.NYOIBO.every; this._nyoibo(); }
+    }
+    if (fx.nyoiboFx) { fx.nyoiboFx.t += dt; if (fx.nyoiboFx.t > 0.5) fx.nyoiboFx = null; }
+    // Oozaru: dậm đất định kỳ — quái gần bị hất
+    fx.oozaruSlamT -= dt;
+    if (fx.oozaruSlamT <= 0) {
+      const oz = w.monsters.find(m => m.kind === 'oozaru' && m.state !== 'dead');
+      fx.oozaruSlamT = cfg.OOZARU.slamEvery;
+      if (oz) {
+        const R = cfg.OOZARU.radius;
+        for (const m of w.monsters) {
+          if (m.state !== 'walk' || Math.abs(m.x - oz.x) > R || Math.abs(m.y - oz.y) > R * 1.4) continue;
+          m.pushR = Math.max(m.pushR || 0, cfg.OOZARU.pushR); m.kbx = 0;
+        }
+        fx.shake = Math.max(fx.shake, 0.5);
+        WD.Audio.oozaruSlam();
+      }
+    }
+
+    // ----- Hàng rào điện: giật điện nhẹ quái sát chân tường (+Sét Lan) -----
     if (w.fence > 0) {
       const fd = cfg.COSTS.capsule.fence;
+      const chainN = fx.buffs.fencechain ? 2 : 0;
       for (const m of w.monsters) {
         if (m.state !== 'walk' || m.x > cfg.WALL_X + cfg.WALL_W + 70) continue;
         m._shock = (m._shock || 0) + fd.shockDps * w.fence * dt;
         if (m._shock >= 1) {
           m._shock -= 1;
           WD.Physics.damageMonster(w, m, fd.shockDps * w.fence, 0, false, 'other');
+          // Sét Lan: giật thêm 2 quái lân cận
+          if (chainN) {
+            const near = w.monsters
+              .filter(j => j !== m && j.state !== 'dead' && Math.abs(j.x - m.x) < 130 && Math.abs(j.y - m.y) < 130)
+              .slice(0, chainN);
+            for (const j of near) WD.Physics.damageMonster(w, j, fd.shockDps * w.fence * 0.6, 0, false, 'other');
+          }
           this._spark(m.x, m.y - m.mH * 0.4, '#40c4ff');
         }
       }
@@ -779,7 +992,7 @@ WD.Game = class {
       const halfW = fx.beam.halfW;
       WD.Physics.beamDamage(w, fx.beam, halfW,
         (fx.beam.galick ? 40 : cfg.COSTS.kame.dps * (1 + kLv * 0.15)), dt, 30,
-        { getCrit: m => this._rollCrit(m), critMul: cfg.CRIT.mul, src: fx.beam.galick ? 'zf' : 'kame',
+        { getCrit: m => this._rollCrit(m), critMul: this._critMul(), src: fx.beam.galick ? 'zf' : 'kame',
           onTick: (m, dmg, crit) => this._dmgNum(m, dmg, crit) });
       if (fx.beam.t <= 0) fx.beam = null;
     }
@@ -815,9 +1028,31 @@ WD.Game = class {
         if (dx * dx + dy * dy < (bl.r + m.mH * 0.38) ** 2) {
           bl.life = 0;
           const crit = this._rollCrit(m);
-          const dmg = bl.dmg * (crit ? cfg.CRIT.mul : 1);
-          const died = WD.Physics.damageMonster(w, m, bl.dmg, bl.kb, false, bl.disc ? 'zf' : (bl.cannon ? 'other' : 'goku'));
-          if (!died) this._dmgNum(m, bl.dmg, crit);
+          // Android 19: hấp thụ ~30% đòn Ki thường của Goku — crit/xuyên/đòn khác bỏ qua
+          if (m.kind === 'android19' && bl.src === 'goku' && !crit &&
+              Math.random() < cfg.ANDROID.absorb) {
+            m._hitT = w.time; m.flash = 0.12;
+            this._text(m.x, m.y - m.mH - 16, 'ABSORB!', '#ffffff', 15);
+            WD.Audio.click();
+            break;
+          }
+          const dmg = bl.dmg * (crit ? this._critMul() : 1);
+          const died = WD.Physics.damageMonster(w, m, dmg, bl.kb, false, bl.src || 'goku');
+          if (!died) this._dmgNum(m, dmg, crit);
+          // buff Đạn Nảy: nảy sang quái gần nhất (50% dmg, 1 lần/viên)
+          if (!died && bl.src === 'goku' && fx.buffs.bounce && !bl.bounced) {
+            bl.bounced = true;
+            let near = null, nd = 1e9;
+            for (const j of w.monsters) {
+              if (j === m || j.state === 'dead') continue;
+              const d = Math.hypot(j.x - m.x, j.y - m.y);
+              if (d < nd) { nd = d; near = j; }
+            }
+            if (near && nd < 150) {
+              WD.Physics.damageMonster(w, near, dmg * 0.5, 0, false, 'goku');
+              this._spark(near.x, near.y - near.mH * 0.5, '#8ecbff');
+            }
+          }
           this._spark(bl.x, bl.y, crit ? '#ffab40' : bl.color);
           break;
         }
@@ -851,11 +1086,16 @@ WD.Game = class {
     // ----- consume events -----
     for (const ev of w.events) {
       if (ev.type === 'kill' || ev.type === 'bossdie') {
-        this.meta.gold += Math.round(ev.gold * this._goldMul());   // điều ước +35% vàng
+        // vàng: prestige × Sốt Vàng ×2 × Trăng Đỏ ×2
+        const gm = this._goldMul() * (fx.feverT > 0 ? cfg.CAPSULE.feverMul : 1) * (fx.bloodMoon ? cfg.BLOODMOON.goldMul : 1);
+        this.meta.gold += Math.round(ev.gold * gm);
         this.meta.kills += ev.type === 'bossdie' ? 1 : 0;
         fx.kills++;
         this._burst(ev.x, ev.y, ev.boss ? '#ff5252' : '#9be15d', ev.boss ? 26 : 10);
-        this._text(ev.x, ev.y - 20, '+' + ev.gold, '#ffd54f', ev.boss ? 20 : 13);
+        this._text(ev.x, ev.y - 20, '+' + Math.round(ev.gold * gm), '#ffd54f', ev.boss ? 20 : 13);
+        // v13: vật phẩm rơi — Capsule / Mảnh Ngọc (tỉ lệ đã roll lúc spawn)
+        if (ev.capsule) this._dropItem('capsule', ev.x, cfg.GROUND_Y - 10);
+        if (ev.shard > 0) this._dropItem('shard', ev.x, cfg.GROUND_Y - 10, ev.shard);
         if (ev.boss) {
           this.meta.dragons++;
           this._text(ev.x, ev.y - 50, 'NGỌC RỒNG +1', '#69f0ae', 18);
@@ -864,6 +1104,7 @@ WD.Game = class {
           fx.shake = Math.max(fx.shake, 0.4);
           // hạ Buu ở Wave 15 → màn Chiến thắng (1 lần, trước Endless)
           if (fx.wave === 15 && !fx.endless && !fx.victory) this._victory();
+          fx.pendingBuff = true;   // sau mỗi Boss → chọn 1 trong 3 Thẻ Buff
         } else {
           if (ev.kind === 'rr' && Math.random() < cfg.SENZU.dropChanceRR) {
             this._gainSenzu(1, ev.x, ev.y - 30);        // RR Robot ~15% rơi đậu
@@ -880,6 +1121,8 @@ WD.Game = class {
       } else if (ev.type === 'redchain') {
         this._burst(ev.x, ev.y, '#ff7043', 14);
         WD.Audio.redboom();
+      } else if (ev.type === 'pterohit') {
+        this._text(ev.x, ev.y - 30, 'PTERODACTYL ĐÂM TƯỜNG!', '#ffab91', 14);
       } else if (ev.type === 'wallhit') {
         fx.shake = Math.max(fx.shake, 0.18);
         this._spark(ev.x - 10, ev.y, '#ffab91');
@@ -889,6 +1132,7 @@ WD.Game = class {
       }
     }
     w.events.length = 0;
+    this._maybeBuffModal();
     fx.saveT += dt;
     if (fx.saveT >= 10) { fx.saveT = 0; this._save(); }   // autosave định kỳ → mốc Bế Quan
   }
@@ -916,16 +1160,45 @@ WD.Game = class {
     const zm = cfg.ZONE_MODS[w.zone || 0] || cfg.ZONE_MODS[0];
     // Endless: HP/vàng quái tăng dần sau wave 15
     const em = (this.fx.endless && wave > 15) ? this.cfg.COSTS.ENDLESS : null;
-    const hpMul = em ? 1 + (wave - 15) * em.hpGrowth : 1;
-    const goldMul = em ? 1 + (wave - 15) * em.goldGrowth : 1;
-    const zopts = { speedMul: zm.spd, zone: zm.id, hpMul, goldMul };
+    let hpMul = em ? 1 + (wave - 15) * em.hpGrowth : 1;
+    let goldMul = em ? 1 + (wave - 15) * em.goldGrowth : 1;
+    // Blood Moon: +20% tốc độ, ×2 vàng
+    if (fx.bloodMoon) { goldMul *= cfg.BLOODMOON.goldMul; }
+    const zopts = { speedMul: zm.spd * (fx.bloodMoon ? cfg.BLOODMOON.spdMul : 1), zone: zm.id, hpMul, goldMul };
+    // Blood Moon: thả 1 Oozaru khổng lồ đầu wave
+    if (fx.bloodMoon && !fx.oozaruSpawned) {
+      fx.oozaruSpawned = true;
+      const oo = cfg.MONSTERS.oozaru;
+      WD.Physics.addMonster(w, 'oozaru', cfg.VIEW_W - 20, {
+        elite: true, hpMul: hpMul * 1.6, goldMul,
+        speedMul: zm.spd * cfg.BLOODMOON.spdMul, zone: zm.id,
+        shardDrop: cfg.SHARD.oozaruMin + Math.floor(Math.random() * (cfg.SHARD.oozaruMax - cfg.SHARD.oozaruMin + 1)),
+        capsuleDrop: Math.random() < this._dropChance(cfg.CAPSULE.dropPtero),
+      });
+      this._banner('OOZARU XUẤT HIỆN!', '#ffab40');
+      WD.Audio.breach();
+    }
     for (let i = 0; i < n; i++) {
       const r = Math.random();
-      let type = 'saibaman';
-      if (wave >= cfg.SPAWN.rrFromWave && r < 0.16) type = 'rr';
-      else if (wave >= cfg.SPAWN.redFromWave && r < 0.40) type = 'saibamanRed';
+      let type = 'saibaman', zopt = zopts;
+      // quái mới v13 — roll riêng để không phá tỉ lệ pool cũ
+      if (wave >= cfg.ANDROID.fromWave && Math.random() < cfg.ANDROID.chance) {
+        type = 'android19';   // mặt quay trái, không lật
+        zopt = Object.assign({}, zopts, { flip: false });
+      } else if (wave >= cfg.CELLJR.fromWave && Math.random() < cfg.CELLJR.chance) {
+        type = 'celljr';
+        zopt = Object.assign({}, zopts, { hop: true, atkRate: cfg.CELLJR.atkRate, flip: false,
+          shardDrop: Math.random() < cfg.SHARD.celljr ? 1 : 0 });
+      } else if (wave >= cfg.PTERO.fromWave && Math.random() < cfg.PTERO.chance) {
+        type = 'pterodactyl';
+        zopt = Object.assign({}, zopts, { fly: true, flip: false, flyY: cfg.GROUND_Y - cfg.PTERO.flyY,
+          capsuleDrop: Math.random() < this._dropChance(cfg.CAPSULE.dropPtero) });
+      } else if (wave >= cfg.SPAWN.rrFromWave && r < 0.16) {
+        type = 'rr';
+        zopt = Object.assign({}, zopts, { capsuleDrop: Math.random() < this._dropChance(cfg.CAPSULE.dropRR) });
+      } else if (wave >= cfg.SPAWN.redFromWave && r < 0.40) type = 'saibamanRed';
       else if (wave >= cfg.SPAWN.infectedFromWave && r < 0.46) type = 'infected';
-      WD.Physics.addMonster(w, type, cfg.VIEW_W + 10 + i * (18 + Math.random() * 26), zopts);
+      WD.Physics.addMonster(w, type, cfg.VIEW_W + 10 + i * (18 + Math.random() * 26), zopt);
     }
     WD.Audio.spawn();
   }
@@ -955,6 +1228,10 @@ WD.Game = class {
       if (s.dropT <= 0) {
         s.dropT = 0.45 + Math.random() * 0.3;
         s.drops--;
+        // phi thuyền đôi khi thả thẳng Hoi-Poi Capsule xuống sân
+        if (Math.random() < this._dropChance(cfg.CAPSULE.dropShip)) {
+          this._dropItem('capsule', s.x, cfg.GROUND_Y - 10);
+        } else {
         const wave = fx.wave;
         const r = Math.random();
         let type = 'saibaman';
@@ -967,6 +1244,7 @@ WD.Game = class {
           speedMul: zm.spd, zone: zm.id,
         });
         this._burst(s.x, s.y + 40, '#ff8a80', 4);
+        }
       }
     }
     if (s.x < -240) fx.ship = null;
@@ -1090,9 +1368,12 @@ WD.Game = class {
       const d = Math.hypot(dx, dy) || 1;
       vx = dx / d * cfg.BOLT.speed; vy = dy / d * cfg.BOLT.speed;
     } else { vy = -30; }
-    fx.bolts.push({ x: p.x, y: p.y, vx, vy, dmg, r: cfg.BOLT.r * rMul, life: 2, color, kb: 26 });
+    fx.bolts.push({ x: p.x, y: p.y, vx, vy, dmg, r: cfg.BOLT.r * rMul, life: 2, color, kb: 26, src: side === 0 ? 'goku' : 'zf' });
     WD.Audio.blast();
   }
+
+  // hệ số CRIT — buff Chí Mạng Sát Thủ nâng ×1.8 → ×2.3
+  _critMul() { return this.fx && this.fx.buffs && this.fx.buffs.crit ? 2.3 : this.cfg.CRIT.mul; }
 
   // điểm nhắm: quái focus/topTarget hoặc giữa bãi quái
   _aimPoint() {
@@ -1123,8 +1404,12 @@ WD.Game = class {
     const kLv = this.meta.up.kame;
     const p = this._gokuHand();
     const a = this._aimPoint();
-    fx.kameCd = Math.max(4, cfg.COSTS.kame.cooldown(kLv) * this._cdMul());
-    fx.beam = { x0: p.x + 4, y0: p.y, x1: a.x, y1: a.y, halfW: cfg.COSTS.kame.width(kLv) / 2, t: 0.9, dur: 0.9 };
+    // buff Kamehameha Siêu Đại: tia rộng +35%, CD -10%
+    const buffs = fx.buffs || {};
+    const wide = buffs.kamewide ? 1.35 : 1;
+    const cdMul = buffs.kamewide ? 0.9 : 1;
+    fx.kameCd = Math.max(4, cfg.COSTS.kame.cooldown(kLv) * this._cdMul() * cdMul);
+    fx.beam = { x0: p.x + 4, y0: p.y, x1: a.x, y1: a.y, halfW: cfg.COSTS.kame.width(kLv) / 2 * wide, t: 0.9, dur: 0.9 };
     fx.shake = Math.max(fx.shake, 0.35);
     WD.Audio.kameCharge();
     setTimeout(() => WD.Audio.kameFire(), 350);
@@ -1148,7 +1433,7 @@ WD.Game = class {
         b.state = 'boom'; b.t = 0;
         const kills = WD.Physics.aoeDamage(this.world, b.tx, b.ty, b.r,
           this.cfg.COSTS.bomb.dmg + this.meta.up.bomb * 40,
-          { getCrit: m => this._rollCrit(m), critMul: this.cfg.CRIT.mul, src: 'bomb',
+          { getCrit: m => this._rollCrit(m), critMul: this._critMul(), src: 'bomb',
             onHit: (m, dd, crit) => this._dmgNum(m, dd, crit) });
         this._burst(b.tx, b.ty, '#ff9be0', 34);
         this._ring(b.tx, b.ty, b.r);
@@ -1194,7 +1479,57 @@ WD.Game = class {
     this._save();
     WD.Audio.senzu();
     this.hooks.onHud && this.hooks.onHud(this._hudState());
+    this._maybeBuffModal();   // Shenron xong → nếu đang chờ Thẻ Buff thì mở
     return true;
+  }
+
+  // ---------- Thẻ Buff Roguelite sau mỗi Boss ----------
+  // mở modal khi: có boss vừa chết + không victory/shenron/clash/pause
+  _maybeBuffModal() {
+    const fx = this.fx;
+    if (!fx || !fx.pendingBuff || fx.buffPick || this.paused) return;
+    if (fx.victory || fx.shenron || fx.clash || fx.gameOver) return;   // đợi hết overlay ưu tiên cao
+    fx.pendingBuff = false;
+    // chọn 3 lá ngẫu nhiên chưa sở hữu (hết thì cho phép trùng)
+    const pool = this.cfg.BUFFS.filter(b => !fx.buffs[b.id]);
+    const src = pool.length >= 3 ? pool : this.cfg.BUFFS;
+    const cards = [];
+    const bag = src.slice();
+    while (cards.length < 3 && bag.length) {
+      cards.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
+    }
+    fx.buffPick = { cards };
+    this.paused = true;   // đóng băng mô phỏng chờ chọn
+    this.hooks.onBuffPick && this.hooks.onBuffPick(cards);
+  }
+
+  _pickBuff(id) {
+    const fx = this.fx;
+    if (!fx || !fx.buffPick) return false;
+    const card = fx.buffPick.cards.find(c => c.id === id);
+    fx.buffPick = null;
+    if (card) {
+      fx.buffs[card.id] = (fx.buffs[card.id] | 0) + 1;
+      this._applyBuff(card.id);
+      this._text(this.cfg.VIEW_W / 2, 210, `${card.icon} ${card.name}!`, '#ffd54f', 22);
+      WD.Audio.buff();
+    }
+    this.paused = false;
+    this.hooks.onHud && this.hooks.onHud(this._hudState());
+    return true;
+  }
+
+  _applyBuff(id) {
+    const w = this.world, fx = this.fx;
+    if (id === 'senzugift') {
+      w.wallHP = Math.min(w.wallMaxHP, w.wallHP + 3);
+      this.meta.senzu = Math.min(this.cfg.SENZU.max, (this.meta.senzu | 0) + 1);
+      this._text(this.cfg.VIEW_W / 2, 200, 'SENZU +3 HP!', '#69f0ae', 18);
+    }
+    if (id === 'rednuke') w.redAoeMul = 1.35;
+    if (id === 'fencechain') w.fenceChain = 2;
+    // bounce/kamewide/crit/capsluck đọc động từ fx.buffs — không cần set thêm
+    this._save();
   }
 
   // ---------- Endless sau Wave 15 ----------
@@ -1219,6 +1554,7 @@ WD.Game = class {
     this._banner(`ENDLESS — WAVE ${fx.wave}`, '#ff9be0');
     WD.Audio.win();
     this.hooks.onHud && this.hooks.onHud(this._hudState());
+    this._maybeBuffModal();   // nếu vừa hạ Boss ở wave 15 → mở Thẻ Buff sau màn Thắng
   }
 
   // ---------- Thưởng Bế Quan (offline gold) ----------

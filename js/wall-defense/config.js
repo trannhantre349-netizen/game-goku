@@ -20,6 +20,10 @@ WD.Config = {
     saibamanRed: { hp: 34,  speed: 50, mH: 85,  gold: 12, sprite: 'saibaman', tint: '#ff1744' },
     infected:   { hp: 44,  speed: 27, mH: 90,  gold: 9,  sprite: 'saibaman', tint: '#7e57c2' },
     rr:         { hp: 95,  speed: 17, mH: 115, gold: 18, sprite: 'rr-robot',  tint: null },
+    pterodactyl:{ hp: 42,  speed: 55, mH: 68,  gold: 14, sprite: 'pterodactyl', tint: null },
+    celljr:     { hp: 30,  speed: 58, mH: 52,  gold: 10, sprite: 'cell-jr',    tint: null },
+    android19:  { hp: 130, speed: 19, mH: 112, gold: 30, sprite: 'android-19', tint: null },
+    oozaru:     { hp: 2400, speed: 6,  mH: 250, gold: 400, sprite: 'oozaru',   tint: null },
     boss:       { hp: 700, speed: 9,  mH: 175, gold: 120, sprite: 'boss-frieza', tint: null },
   },
 
@@ -39,6 +43,32 @@ WD.Config = {
 
   KAIKO: { rateMul: 2.5, dur: 7, cooldown: 40, wallCost: 1 },
   SENZU: { heal: 5, max: 3, dropChanceRR: 0.15 },
+
+  // Đợt 5 (v13) — quái mới, vật phẩm, linh thú, Nyoibo, Thẻ Buff
+  PTERO:   { fromWave: 3,  chance: 0.10, flyY: 300 },          // bay lơ lửng, không vào heightmap
+  CELLJR:  { fromWave: 7,  chance: 0.14, hopH: 52, atkRate: 0.4 },
+  ANDROID: { fromWave: 9,  chance: 0.08, absorb: 0.30 },       // hấp thụ đòn Ki thường Goku
+  BLOODMOON: { fromWave: 10, every: 10, spdMul: 1.2, goldMul: 2 },
+  CAPSULE: {
+    dropRR: 0.12, dropPtero: 0.12, dropShip: 0.12,
+    luckBonus: 0.10,          // buff Kho Báu Capsule: +10% tỉ lệ
+    life: 10, blinkLast: 2,
+    freezeDur: 4, kiRain: { min: 12, max: 16, dmg: 22 }, feverDur: 10, feverMul: 2,
+  },
+  SHARD: { need: 7, oozaruMin: 2, oozaruMax: 3, celljr: 0.04 },
+  PUAR:  { pickEvery: 2.5 },
+  NYOIBO: { every: 12, max: 3, pushR: 620, dmg: 10, base: 450, perLevel: l => Math.round(450 * Math.pow(l + 1, 1.5)) },
+  OOZARU: { slamEvery: 4.5, radius: 280, pushR: 320 },
+  // Thẻ Buff Roguelite sau mỗi Boss — áp dụng trong ván, reset khi chơi lại
+  BUFFS: [
+    { id: 'bounce',     icon: '🪃', name: 'ĐẠN NẢY',            desc: 'Ki Blast Goku nảy +1 quái cạnh (50% dmg)' },
+    { id: 'kamewide',   icon: '💙', name: 'KAMEHAMEHA SIÊU ĐẠI', desc: 'Tia Kamehameha rộng +35%, CD -10%' },
+    { id: 'crit',       icon: '🎯', name: 'CHÍ MẠNG SÁT THỦ',   desc: 'Hệ số CRIT ×1.8 → ×2.3' },
+    { id: 'fencechain', icon: '⚡', name: 'SÉT LAN',             desc: 'Hàng rào điện giật lan thêm 2 quái lân cận' },
+    { id: 'rednuke',    icon: '💥', name: 'NỔ KÉP',              desc: 'Saibaman Đỏ nổ lan bán kính +35%' },
+    { id: 'capsluck',   icon: '🎰', name: 'KHO BÁU CAPSULE',     desc: '+10% tỉ lệ rơi Capsule & Mảnh Ngọc' },
+    { id: 'senzugift',  icon: '🫘', name: 'SENZU HÀO PHÓNG',     desc: 'Hồi ngay +3 HP tường & +1 đậu Senzu' },
+  ],
 
   // Beam Clash — đọ chưởng với Boss
   CLASH: {

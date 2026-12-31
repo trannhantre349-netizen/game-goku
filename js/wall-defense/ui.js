@@ -33,6 +33,7 @@ WD.UI = {
         <span class="wd-zone" id="wdZone">WEST CITY 1-1</span>
         <span class="wd-pill">${this.ICONS.gold}<b id="wdGold">0</b></span>
         <span class="wd-pill">${this.ICONS.dragon}<b id="wdDragons">0</b></span>
+        <span class="wd-pill" id="wdShards" title="Mảnh Ngọc Rồng — đủ 7 ghép thành 1 Ngọc Rồng">💠<b>0</b></span>
         <span class="wd-pill" id="wdKills">☠ 0</span>
         <button class="wd-shenron hidden" id="wdShenron" title="Triệu hồi Rồng Thần — 7 Ngọc Rồng">🐉</button>
         <span class="wd-spacer"></span>
@@ -54,6 +55,7 @@ WD.UI = {
         <span class="wd-caps" id="wdCapsBox" hidden>
           <button class="wd-cap" id="wdFence" title="Hàng rào điện: quái sát chân tường chậm 35% + giật điện">⚡<i id="wdFenceT"></i></button>
           <button class="wd-cap" id="wdCannon" title="Pháo Ki mini: tự xoay quét chân núi quái">🔫<i id="wdCannonT"></i></button>
+          <button class="wd-cap" id="wdNyoibo" title="Gậy Như Ý: mỗi 12s hất văng quái ở cột cao nhất">🥢<i id="wdNyoiboT"></i></button>
         </span>
       </div>
       <div class="wd-cards">
@@ -92,6 +94,11 @@ WD.UI = {
         <button class="wd-btn primary" id="wdEndless">TIẾP TỤC VÔ TẬN</button>
         <button class="wd-btn ghost" id="wdRestart">CHƠI LẠI</button>
       </div></div></div>
+    <div class="wd-overlay hidden" id="wdBuffOv"><div class="wd-panel">
+      <h2 style="color:#ffd54f">🏆 THẺ BÙN SAU BOSS!</h2>
+      <p>Chọn <b>1 trong 3</b> lá bài — hiệu lực đến hết ván:</p>
+      <div class="wd-buffrow" id="wdBuffRow"></div>
+    </div></div>
     <div class="wd-overlay hidden" id="wdOverOv"><div class="wd-panel">
       <h2 id="wdOverTitle">THÀNH BỊ THỦNG!</h2>
       <p id="wdOverStats"></p>
@@ -120,6 +127,9 @@ WD.UI = {
       kai: $('wdKai'), kaiT: $('wdKaiT'), senzu: $('wdSenzu'), senzuN: $('wdSenzuN'),
       caps: $('wdCaps'), capsBox: $('wdCapsBox'), fence: $('wdFence'), fenceT: $('wdFenceT'),
       cannon: $('wdCannon'), cannonT: $('wdCannonT'),
+      nyoibo: $('wdNyoibo'), nyoiboT: $('wdNyoiboT'),
+      shards: $('wdShards'),
+      buffOv: $('wdBuffOv'), buffRow: $('wdBuffRow'),
       shenron: $('wdShenron'), auto: $('wdAuto'),
       shenronOv: $('wdShenronOv'), wishList: $('wdWishList'),
       giftOv: $('wdGiftOv'), giftInfo: $('wdGiftInfo'), giftClaim: $('wdGiftClaim'),
@@ -144,6 +154,7 @@ WD.UI = {
     };
     e.fence.onclick = () => { if (g() && g().buyCapsule('fence')) WD.Audio.click(); };
     e.cannon.onclick = () => { if (g() && g().buyCapsule('cannon')) WD.Audio.click(); };
+    e.nyoibo.onclick = () => { if (g() && g().buyCapsule('nyoibo')) WD.Audio.click(); };
     e.auto.onclick = (ev) => {
       ev.stopPropagation();
       if (!g()) return;
@@ -290,6 +301,7 @@ WD.UI = {
       onHud: s => this._hud(s),
       onGameOver: r => this._gameOver(r),
       onVictory: r => this._victory(r),
+      onBuffPick: cards => this._buffPick(cards),
     });
     this.game.start();
     // Thưởng Bế Quan nếu rời game ≥10 phút
@@ -340,6 +352,25 @@ WD.UI = {
     e.shenronOv.classList.remove('hidden');
   },
 
+  // modal chọn 1 trong 3 Thẻ Buff sau Boss
+  _buffPick(cards) {
+    const e = this.els;
+    e.buffRow.innerHTML = '';
+    cards.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'wd-buff';
+      b.innerHTML = `<b>${c.icon} ${c.name}</b><span>${c.desc}</span>`;
+      b.onclick = () => {
+        if (this.game && this.game._pickBuff(c.id)) {
+          e.buffOv.classList.add('hidden');
+          WD.Audio.click();
+        }
+      };
+      e.buffRow.appendChild(b);
+    });
+    e.buffOv.classList.remove('hidden');
+  },
+
   _chartHTML(rows) {
     if (!rows || !rows.length) return '<div class="wd-chart-empty">Chưa có dữ liệu sát thương</div>';
     return rows.map(r =>
@@ -377,6 +408,7 @@ WD.UI = {
     e.zone.textContent = `${s.zone} ${s.wave}-1`;
     e.gold.textContent = s.gold;
     e.dragons.textContent = s.dragons;
+    if (e.shards) e.shards.innerHTML = '💠<b>' + (s.shards || 0) + '</b>';
     e.kills.textContent = '☠ ' + s.kills;
     e.hpFill.style.width = Math.max(0, s.wallHP / s.wallMaxHP * 100) + '%';
     e.hpText.textContent = `HP: ${s.wallHP} / ${s.wallMaxHP}`;
@@ -457,8 +489,10 @@ WD.UI = {
       };
       setCap(e.fence, s.capsule.fence, e.fenceT);
       setCap(e.cannon, s.capsule.cannon, e.cannonT);
+      setCap(e.nyoibo, s.capsule.nyoibo, e.nyoiboT);
       e.fence.classList.toggle('on', s.capsule.fence.lv > 0);
       e.cannon.classList.toggle('on', s.capsule.cannon.lv > 0);
+      e.nyoibo.classList.toggle('on', s.capsule.nyoibo.lv > 0);
     }
 
     // banner wave chỉ vẽ trên canvas (renderer) — không nhân đôi DOM

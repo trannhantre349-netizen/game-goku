@@ -21,6 +21,8 @@ WD.Physics = {
       stackX: cfg.WALL_X + cfg.WALL_W + 420,  // chỉ quái trong vùng này mới chất vào heightmap
       buckets: null,
       dmgStats: { goku: 0, kame: 0, bomb: 0, zf: 0, other: 0 },   // sát thương theo nguồn (Endless chart)
+      freezeT: 0,        // Hoi-Poi Capsule: đóng băng toàn sân (vẫn chịu dmg)
+      fence: 0, cannon: 0, fenceChain: 0, redAoeMul: 1,           // phòng tuyến + buff roguelite
     };
   },
 
@@ -68,13 +70,21 @@ WD.Physics = {
       hpMul: opts.hpMul || 1, goldMul: opts.goldMul || 1,   // Endless scaling
       pushR: 0, _hitT: -99, _regenAcc: 0,
       drop: !!opts.drop, vy: opts.drop ? 0 : 0,
+      fly: !!opts.fly, hop: !!opts.hop, elite: !!opts.elite,
+      atkRate: opts.atkRate || 0, capsuleDrop: !!opts.capsuleDrop, shardDrop: opts.shardDrop | 0,
+      flip: opts.flip !== undefined ? opts.flip : true,   // sprite mới quay trái → flip=false
       col: -1,
     };
+    if (opts.fly) {
+      m.state = 'fly';
+      m.flyY = opts.flyY != null ? opts.flyY : cfg.GROUND_Y - 320;
+      m.y = m.flyY;
+    }
     if (opts.drop) {
       m.state = 'drop';
       m.y = opts.dropY != null ? opts.dropY : cfg.GROUND_Y - 300;
     }
-    if (!opts.drop) this._setCol(world, m, x <= world.stackX ? this.colIndex(world, x) : -1);
+    if (!opts.drop && !opts.fly) this._setCol(world, m, x <= world.stackX ? this.colIndex(world, x) : -1);
     world.monsters.push(m);
     return m;
   },
@@ -117,6 +127,8 @@ WD.Physics = {
     const wallTopPx = world.wallH * cfg.PX_PER_M;
     const breachLevel = m => wallTopPx - m.mH * 0.4;
 
+    if (world.freezeT > 0) world.freezeT -= dt;   // Hoi-Poi Freeze
+
     // buckets theo cột (chỉ quái walk tham gia xếp hàng)
     const bk = world.buckets = [];
     for (let i = 0; i < world.nCols; i++) bk.push(null);
@@ -131,7 +143,9 @@ WD.Physics = {
       if (m.flash > 0) m.flash -= dt;
       if (m.lunge > 0) m.lunge -= dt;
 
-      if (m.state === 'walk') {
+      if (world.freezeT > 0) {
+        // đóng băng: mọi quái đứng yên (vẫn chịu sát thương bên ngoài)
+      } else if (m.state === 'walk') {
         if (m.clashHold) {
           // đang đọ chưởng với Boss — đứng yên gồng chưởng, vẫn bám độ cao đống
           const feet = cfg.GROUND_Y - Math.max(0, this.pileHAt(world, m.x) - m.mH);
@@ -173,12 +187,31 @@ WD.Physics = {
         const targetY = Math.min(cfg.GROUND_Y, feet);
         m.y += (targetY - m.y) * Math.min(1, dt * 9);
 
+        // Cell Jr.: nhảy theo cung sin nhanh — thêm nhịp nảy khi đi bộ
+        if (m.hop) {
+          const lift = Math.abs(Math.sin(world.time * 7 + m.id * 2.3)) * (world.cfg.CELLJR ? world.cfg.CELLJR.hopH : 52);
+          m.y = Math.min(cfg.GROUND_Y, targetY - lift);
+        }
+
         // breach: đống tại cột này chạm đỉnh tường & quái ở gần đỉnh
         if (m.col >= 0 && world.cols[m.col] >= breachLevel(m) &&
             m.y < cfg.GROUND_Y - wallTopPx + m.mH * 1.6) {
           if (m.red) { this._redExplode(world, m); continue; }   // Saibaman Đỏ tự sát trên tường
           m.state = 'breach';
           this._setCol(world, m, -1);   // rời khỏi heightmap
+        }
+      } else if (m.state === 'fly') {
+        // Pterodactyl: bay lượn tầm trung lao về tường — KHÔNG vào heightmap
+        m.x -= m.speed * dt;
+        m.flyT = (m.flyT || 0) + dt;
+        m.y = m.flyY + Math.sin(m.flyT * 3.2 + m.id * 1.7) * 22;
+        if (m.x <= wallRight + 8) {
+          // đâm vào tường: -1 HP rồi tự hủy (không tính kill/vàng)
+          world.wallHP = Math.max(0, world.wallHP - 1);
+          m.state = 'dead';
+          world.events.push({ type: 'wallhit', x: wallRight, y: m.y });
+          world.events.push({ type: 'pterohit', x: m.x, y: m.y });
+          if (world.wallHP <= 0) world.events.push({ type: 'gameover' });
         }
       } else if (m.state === 'drop') {
         // quái được phi thuyền thả xuống: rơi có gia tốc tới mặt đất/đỉnh đống rồi nhập WALKING
@@ -204,7 +237,7 @@ WD.Physics = {
       } else if (m.state === 'attack') {
         m.atkT -= dt;
         if (m.atkT <= 0) {
-          m.atkT = 0.75;
+          m.atkT = m.atkRate || 0.75;   // Cell Jr. gặm tường nhanh hơn
           m.lunge = 0.25;
           world.wallHP = Math.max(0, world.wallHP - cfg.WALL_DMG_PER_HIT);
           world.events.push({ type: 'wallhit', x: m.x, y: m.y });
@@ -272,13 +305,14 @@ WD.Physics = {
       if (m.red) {
         gold += (world.cfg.RED_SAI && world.cfg.RED_SAI.goldBonus) || 10;
         const rs = world.cfg.RED_SAI || { aoeRadius: 150, aoeDmg: 55 };
+        const aoeR = rs.aoeRadius * (world.redAoeMul || 1);   // buff Nổ Kép +35%
         const queue = [m];
         const seen = new Set([m.id]);
         while (queue.length) {
           const src = queue.shift();
           for (const j of world.monsters) {
             if (j === src || j.state === 'dead' || seen.has(j.id)) continue;
-            if (Math.abs(j.x - src.x) > rs.aoeRadius || Math.abs((j.y - j.mH * 0.5) - (src.y - src.mH * 0.5)) > rs.aoeRadius) continue;
+            if (Math.abs(j.x - src.x) > aoeR || Math.abs((j.y - j.mH * 0.5) - (src.y - src.mH * 0.5)) > aoeR) continue;
             seen.add(j.id);
             if (this.damageMonster(world, j, rs.aoeDmg * 0.6, 40)) queue.push(j);
           }
@@ -288,6 +322,7 @@ WD.Physics = {
       world.events.push({
         type: m.boss ? 'bossdie' : 'kill',
         x: m.x, y: m.y, gold, boss: m.boss, name: m.name, kind: m.kind,
+        capsule: m.capsuleDrop, shard: m.shardDrop | 0,
       });
       return true;
     }

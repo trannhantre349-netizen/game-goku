@@ -13,6 +13,17 @@ WD.Assets = {
     'boss-frieza': 'assets/img/boss-frieza.png',
     'boss-cell': 'assets/img/boss-cell.png',
     'boss-buu':  'assets/img/boss-buu.png',
+    // v13 — quái mới & Z-Fighters thật, vật phẩm, linh thú
+    'cell-jr':      'assets/img/cell-jr.png',
+    'android-19':   'assets/img/android-19.png',
+    'pterodactyl':  'assets/img/pterodactyl.png',
+    'oozaru':       'assets/img/oozaru.png',
+    'puar':         'assets/img/puar.png',
+    'capsule':      'assets/img/capsule.png',
+    'krillin':      'assets/img/krillin.png',
+    'vegeta':       'assets/img/vegeta.png',
+    'piccolo':      'assets/img/piccolo.png',
+    'trunks':       'assets/img/trunks.png',
   },
 
   // nền sheet gốc ~(240,244,247) — pixel sáng gần màu này & alpha<255 = halo → xóa
